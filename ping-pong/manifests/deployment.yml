@@ -8,10 +8,17 @@ spec:
     matchLabels:
       app: ping-pong
   template:
-    metadata:
-      labels:
-        app: ping-pong
     spec:
+      volumes:
+        - name: shared-volume
+          persistentVolumeClaim:
+            claimName: log-pv-claim
       containers:
         - name: ping-pong
           image: ping-pong:1.9
+          volumeMounts:
+            - name: shared-volume
+              mountPath: /data
+    metadata:
+      labels:
+        app: ping-pong
