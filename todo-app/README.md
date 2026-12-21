@@ -2,6 +2,8 @@
 
 A Node.js server serves the page at `/` and a random JPEG from [Lorem Picsum](https://picsum.photos/) at `/image`. The app stores the image as `image.jpg` and uses its modification time to keep serving it for 10 minutes. The first request after expiry fetches a new image. An empty cache or an expired image requires an outbound connection to Lorem Picsum.
 
+The page displays three sample todos and a text field limited to 140 characters. The send button is a placeholder for a later exercise.
+
 Run the commands below from the `todo-app` directory.
 
 ## Run locally
