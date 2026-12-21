@@ -9,3 +9,8 @@ University of Helsinki – DevOps with Kubernetes 2026
 - [1.3](https://github.com/leevipun/devops-with-kubernetes/tree/1.3/log_output)
 - [1.4](https://github.com/leevipun/devops-with-kubernetes/tree/1.4/todo-app)
 - [1.5](https://github.com/leevipun/devops-with-kubernetes/tree/1.5/todo-app)
+- [1.6](https://github.com/leevipun/devops-with-kubernetes/tree/1.6/todo-app)
+
+AI Usage:
+
+Codex (models: Astra-6.3 and Sol-6.2) have been used to check out the errors and helped me to verify that my code is right and meets the criteria set by the exercise.
