@@ -12,6 +12,7 @@ University of Helsinki – DevOps with Kubernetes 2026
 - [1.6](https://github.com/leevipun/devops-with-kubernetes/tree/1.6/todo-app)
 - [1.7](https://github.com/leevipun/devops-with-kubernetes/tree/1.7/log_output)
 - [1.8](https://github.com/leevipun/devops-with-kubernetes/tree/1.8/todo-app)
+- [1.9](https://github.com/leevipun/devops-with-kubernetes/tree/1.9/)
 
 AI Usage:
 
