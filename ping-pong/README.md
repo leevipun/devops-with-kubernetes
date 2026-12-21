@@ -1,7 +1,10 @@
 # Ping-pong
 
-Ping-pong responds to `GET /pingpong` with `pong` and the previous request count. On an empty volume, the first response is `pong 0`, and that request saves `1` to `/data/ping-pongs`.
+- `GET /pingpong` returns the current count as `pong N`, then increments it. The first request to a fresh pod returns `pong 0`.
+- `GET /pongs` returns the count as `Ping / Pongs: N` without incrementing it.
 
-Ping-pong loads that file when the process starts. Log Output reads the same file through the shared PersistentVolumeClaim, so it displays the total even after the Ping-pong Pod is replaced.
+Log Output calls `http://ping-pong-svc:80/pongs` from the same namespace. The Kubernetes Service forwards traffic from port `80` to the Ping-pong container on port `3002`.
 
-Follow the [k3d setup guide](../log_output/README.md#run-on-k3d) to deploy both apps. The [Ingress test](../log_output/README.md#test-the-counter-through-the-shared-ingress) shows how to verify the count before and after replacing the Pod.
+In the Kubernetes deployment, the count is held in memory and resets when the Ping-pong pod is replaced.
+
+See the [k3d setup guide](../log_output/README.md#run-on-k3d) and the [counter test](../log_output/README.md#test-the-counter-through-the-shared-ingress).

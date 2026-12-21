@@ -9,16 +9,9 @@ spec:
       app: ping-pong
   template:
     spec:
-      volumes:
-        - name: shared-volume
-          persistentVolumeClaim:
-            claimName: log-pv-claim
       containers:
         - name: ping-pong
-          image: ping-pong:1.9
-          volumeMounts:
-            - name: shared-volume
-              mountPath: /data
+          image: ping-pong:2.1
     metadata:
       labels:
         app: ping-pong

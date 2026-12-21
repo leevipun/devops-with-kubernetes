@@ -16,15 +16,19 @@ const server = http.createServer(async (req, res) => {
       return res.end("Waiting for the first log entry\n");
     }
 
-    const count = await fs
-      .readFile("/data/ping-pongs", "utf8")
-      .catch((error) => {
-        if (error.code === "ENOENT") return "0";
-        throw error;
-      });
+    const pongResponse = await fetch("http://ping-pong-svc:80/pongs", {
+      signal: AbortSignal.timeout(3000),
+    });
+
+    if (!pongResponse.ok) {
+      res.writeHead(502);
+      return res.end("Ping pong unavailable\n");
+    }
+
+    const pongLine = (await pongResponse.text()).trim();
 
     res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8" });
-    return res.end(`${latestLine}\nPing / Pongs: ${count.trim()}\n`);
+    return res.end(`${latestLine}\n${pongLine}\n`);
   } catch (error) {
     console.error(error);
     res.writeHead(error.code === "ENOENT" ? 503 : 500);

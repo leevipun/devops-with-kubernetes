@@ -8,4 +8,4 @@ spec:
     app: ping-pong
   ports:
     - port: 80
-      targetPort: 3000
+      targetPort: 3002

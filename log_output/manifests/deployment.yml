@@ -15,25 +15,18 @@ spec:
       volumes:
         - name: logs
           emptyDir: {}
-        - name: shared-volume
-          persistentVolumeClaim:
-            claimName: log-pv-claim
 
       containers:
         - name: writer
-          image: log-output-writer:1.11
+          image: log-output-writer:2.1
           volumeMounts:
             - name: logs
               mountPath: /logs
-            - name: shared-volume
-              mountPath: /data
 
         - name: reader
-          image: log-output-reader:1.11
+          image: log-output-reader:2.1
           ports:
             - containerPort: 3000
           volumeMounts:
             - name: logs
               mountPath: /logs
-            - name: shared-volume
-              mountPath: /data
