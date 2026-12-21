@@ -18,11 +18,18 @@ docker run leepu194/log-output:1.1
 ## Deploy to Kubernetes
 
 ```bash
-kubectl create deployment log-output --image=leepu194/log-output:1.1
+kubectl apply -f manifests/deployment.yml
+```
+
+## Restart deployment
+
+```bash
+kubectl rollout restart deployment/log-output
+kubectl rollout status deployment/log-output
 ```
 
 ## View logs
 
 ```bash
-kubectl logs -f deployment/log-output
+kubectl logs -f --tail=5 deployment/log-output
 ```
