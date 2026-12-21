@@ -13,14 +13,13 @@ docker run -p 3000:3000 leepu194/todo-app:1.2
 ## Deploy to Kubernetes
 
 ```bash
-kubectl create deployment todo-app --image=leepu194/todo-app:1.2
+kubectl apply -f manifests/deployment.yml
 ```
 
-## Change the port
+## View logs
 
 ```bash
-kubectl set env deployment/todo-app PORT=8080
-kubectl rollout status deployment/todo-app
+kubectl logs -f deployment/todo-app
 ```
 
 ## View logs
