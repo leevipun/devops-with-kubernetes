@@ -14,7 +14,7 @@ spec:
     spec:
       containers:
         - name: todo-app
-          image: leepu194/todo-app:1.2
+          image: todo-app:html
           env:
             - name: PORT
               value: "1414"
