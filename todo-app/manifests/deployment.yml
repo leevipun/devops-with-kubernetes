@@ -12,9 +12,16 @@ spec:
       labels:
         app: todo-app
     spec:
+      volumes:
+        - name: pv-data
+          persistentVolumeClaim:
+            claimName: todo-pv-claim
       containers:
         - name: todo-app
           image: todo-app:html
           env:
             - name: PORT
               value: "1414"
+          volumeMounts:
+            - name: pv-data
+              mountPath: /data
