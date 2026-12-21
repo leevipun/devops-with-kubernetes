@@ -12,6 +12,22 @@ spec:
       labels:
         app: log-output
     spec:
+      volumes:
+        - name: logs
+          emptyDir: {}
+
       containers:
-        - name: log-output
-          image: leepu194/log-output:1.1
+        - name: writer
+          image: log-output-writer:1.11
+          volumeMounts:
+            - name: logs
+              mountPath: /logs
+
+        - name: reader
+          image: log-output-reader:1.11
+          ports:
+            - containerPort: 3000
+          volumeMounts:
+            - name: logs
+              mountPath: /logs
+              readOnly: true
