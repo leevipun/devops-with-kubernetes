@@ -21,7 +21,8 @@ University of Helsinki – DevOps with Kubernetes 2026
 ## Chapter 3 - More building blocks
 
 - [2.1](https://github.com/leevipun/devops-with-kubernetes/tree/2.1/)
-- [2.1](https://github.com/leevipun/devops-with-kubernetes/tree/2.2/)
+- [2.2](https://github.com/leevipun/devops-with-kubernetes/tree/2.2/)
+- [2.3](https://github.com/leevipun/devops-with-kubernetes/tree/2.3/)
 
 ## AI Usage:
 

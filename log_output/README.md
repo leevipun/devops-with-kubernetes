@@ -22,6 +22,13 @@ docker build -t "log-output-writer:$tag" ./log_output/writer
 k3d image import "ping-pong:$tag" "log-output-reader:$tag" "log-output-writer:$tag" -c "$cluster_name"
 ```
 
+Both Deployments, both Services and the shared Ingress specify the `exercises` namespace. Create it before deploying the applications. You can run this step again if the namespace already exists.
+
+```bash
+kubectl --context "$kube_context" create namespace exercises --dry-run=client -o yaml |
+  kubectl --context "$kube_context" apply -f -
+```
+
 Deploy the workloads with the new image tags.
 
 ```bash
@@ -37,9 +44,12 @@ kubectl --context "$kube_context" apply \
   -f log_output/manifests/service.yaml \
   -f log_output/manifests/ingress.yml
 
-kubectl --context "$kube_context" rollout status deployment/ping-pong --timeout=90s
-kubectl --context "$kube_context" rollout status deployment/log-output --timeout=90s
+kubectl --context "$kube_context" -n exercises rollout status deployment/ping-pong --timeout=90s
+kubectl --context "$kube_context" -n exercises rollout status deployment/log-output --timeout=90s
+kubectl --context "$kube_context" -n exercises get deployments,pods,services,ingress
 ```
+
+Check that both Deployments show `1/1` ready and that the list includes `log-output-svc`, `ping-pong-svc` and the `log-output` Ingress.
 
 ## Test the counter through the shared Ingress
 
@@ -61,7 +71,9 @@ The two Log Output responses each contain a timestamp and UUID followed by a `Pi
 
 ## View container logs
 
+Run these commands in the terminal where you set `kube_context` after stopping the port-forward.
+
 ```bash
-kubectl --context "$kube_context" logs deployment/log-output -c writer --tail=20
-kubectl --context "$kube_context" logs deployment/log-output -c reader --tail=20
+kubectl --context "$kube_context" -n exercises logs deployment/log-output -c writer --tail=20
+kubectl --context "$kube_context" -n exercises logs deployment/log-output -c reader --tail=20
 ```
