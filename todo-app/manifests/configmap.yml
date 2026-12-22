@@ -1,0 +1,12 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: todo-app-config
+  namespace: project
+data:
+  PORT: "1414"
+  IMAGE_CACHE_DIR: /data
+  MAX_AGE: "600000"
+  IMAGE_URL: https://picsum.photos/1200
+  IMAGE_FILE: image.jpg
+  TIMEOUT_TIME: "10000"

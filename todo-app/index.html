@@ -17,7 +17,13 @@
       />
       <form id="todo-form">
         <label for="todo">Uusi tehtävä</label>
-        <input id="todo" name="todo" type="text" maxlength="140" required />
+        <input
+          id="todo"
+          name="todo"
+          type="text"
+          maxlength="{{MAX_TODO_LENGTH}}"
+          required
+        />
         <button type="submit" disabled>Lähetä</button>
       </form>
 

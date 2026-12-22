@@ -4,14 +4,16 @@ const { readFileSync } = require("node:fs");
 const { readFile, rename, rm, stat, writeFile } = require("node:fs/promises");
 const path = require("node:path");
 
-const port = process.env.PORT || 3000;
-const page = readFileSync(path.join(__dirname, "index.html"));
-
-const imagePath = path.join(
-  process.env.IMAGE_CACHE_DIR || "/data",
-  "image.jpg",
+const port = Number(process.env.PORT);
+const page = readFileSync(path.join(__dirname, "index.html"), "utf8").replace(
+  "{{MAX_TODO_LENGTH}}",
+  process.env.MAX_TODO_LENGTH,
 );
-const imageMaxAgeMs = 10 * 60 * 1000;
+const imagePath = path.join(
+  process.env.IMAGE_CACHE_DIR,
+  process.env.IMAGE_FILE,
+);
+const imageMaxAgeMs = Number(process.env.MAX_AGE);
 let imageRequest;
 
 async function getImage() {
@@ -24,8 +26,8 @@ async function getImage() {
     return readFile(imagePath);
   }
 
-  const response = await fetch("https://picsum.photos/1200", {
-    signal: AbortSignal.timeout(10000),
+  const response = await fetch(process.env.IMAGE_URL, {
+    signal: AbortSignal.timeout(Number(process.env.TIMEOUT_TIME)),
   });
   if (
     !response.ok ||

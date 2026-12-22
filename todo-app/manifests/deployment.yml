@@ -19,10 +19,43 @@ spec:
             claimName: todo-pv-claim
       containers:
         - name: todo-app
-          image: todo-app:html
+          image: todo-app:2.6
           env:
             - name: PORT
-              value: "1414"
+              valueFrom:
+                configMapKeyRef:
+                  name: todo-app-config
+                  key: PORT
+            - name: IMAGE_CACHE_DIR
+              valueFrom:
+                configMapKeyRef:
+                  name: todo-app-config
+                  key: IMAGE_CACHE_DIR
+            - name: MAX_AGE
+              valueFrom:
+                configMapKeyRef:
+                  name: todo-app-config
+                  key: MAX_AGE
+            - name: IMAGE_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: todo-app-config
+                  key: IMAGE_URL
+            - name: IMAGE_FILE
+              valueFrom:
+                configMapKeyRef:
+                  name: todo-app-config
+                  key: IMAGE_FILE
+            - name: TIMEOUT_TIME
+              valueFrom:
+                configMapKeyRef:
+                  name: todo-app-config
+                  key: TIMEOUT_TIME
+            - name: MAX_TODO_LENGTH
+              valueFrom:
+                configMapKeyRef:
+                  name: todo-backend-config
+                  key: MAX_TODO_LENGTH
           volumeMounts:
             - name: pv-data
               mountPath: /data

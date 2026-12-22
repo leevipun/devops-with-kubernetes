@@ -1,9 +1,9 @@
 const { randomUUID } = require("node:crypto");
 const http = require("node:http");
 
-const port = process.env.PORT || 3000;
-const maxTodoLength = 140;
-const maxBodyBytes = 8 * 1024;
+const port = Number(process.env.PORT);
+const maxTodoLength = Number(process.env.MAX_TODO_LENGTH);
+const maxBodyBytes = Number(process.env.MAX_BODY_BYTES);
 const todos = [];
 
 function sendJson(res, status, value) {
@@ -44,7 +44,9 @@ const server = http.createServer(async (req, res) => {
 
   const text = typeof input?.text === "string" ? input.text.trim() : "";
   if (!text || text.length > maxTodoLength) {
-    return sendJson(res, 400, { error: "text must contain 1 to 140 characters" });
+    return sendJson(res, 400, {
+      error: `text must contain 1 to ${maxTodoLength} characters`,
+    });
   }
 
   const todo = { id: randomUUID(), text };
