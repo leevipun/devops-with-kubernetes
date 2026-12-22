@@ -16,6 +16,12 @@ spec:
       volumes:
         - name: logs
           emptyDir: {}
+        - name: config-volume
+          configMap:
+            name: log-output-config
+            items:
+              - key: information.txt
+                path: information.txt
 
       containers:
         - name: writer
@@ -25,9 +31,18 @@ spec:
               mountPath: /logs
 
         - name: reader
-          image: log-output-reader:2.1
+          image: log-output-reader:2.3
           ports:
             - containerPort: 3000
           volumeMounts:
             - name: logs
               mountPath: /logs
+            - name: config-volume
+              mountPath: /config
+              readOnly: true
+          env:
+            - name: MESSAGE
+              valueFrom:
+                configMapKeyRef:
+                  name: log-output-config
+                  key: MESSAGE

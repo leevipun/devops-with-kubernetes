@@ -2,7 +2,9 @@
 
 Log Output runs two Node.js containers in one pod. The writer generates a UUID at startup and appends a timestamp and that UUID to `/logs/time` every five seconds. The writer and reader share an `emptyDir` for this file.
 
-On each `GET /`, the reader returns the latest log entry followed by the count it fetches from `http://ping-pong-svc:80/pongs`. The two applications communicate over HTTP. The `/logs` volume is used within the Log Output pod.
+The [ConfigMap](manifests/configmap.yml) named `log-output-config` provides two settings to the reader in the `exercises` namespace. The [Deployment](manifests/deployment.yml) mounts `information.txt` as a read-only file at `/config/information.txt` and sets the `MESSAGE` environment variable using `configMapKeyRef`.
+
+On each `GET /`, the reader returns the file contents, the value of `MESSAGE`, the latest log entry and the count fetched from `http://ping-pong-svc:80/pongs`.
 
 ## Run on k3d
 
@@ -29,9 +31,11 @@ kubectl --context "$kube_context" create namespace exercises --dry-run=client -o
   kubectl --context "$kube_context" apply -f -
 ```
 
-Deploy the workloads with the new image tags.
+Apply the ConfigMap before starting the reader, then deploy both applications with the new image tags.
 
 ```bash
+kubectl --context "$kube_context" apply -f log_output/manifests/configmap.yml
+
 kubectl set image --local -f ping-pong/manifests/deployment.yml "ping-pong=ping-pong:$tag" -o yaml |
   kubectl --context "$kube_context" apply -f -
 
@@ -51,6 +55,31 @@ kubectl --context "$kube_context" -n exercises get deployments,pods,services,ing
 
 Check that both Deployments show `1/1` ready and that the list includes `log-output-svc`, `ping-pong-svc` and the `log-output` Ingress.
 
+## Check the ConfigMap in the browser
+
+Forward the Log Output Service directly to avoid conflicts with other Ingress routes at `/`.
+
+```bash
+kubectl --context "$kube_context" -n exercises port-forward svc/log-output-svc 8080:2345
+```
+
+Open [http://localhost:8080/](http://localhost:8080/) after the writer creates its first entry (about five seconds after startup). You should see output like this.
+
+```text
+file content: This is some information.
+This is another line.
+env variable: MESSAGE=Hello from ConfigMap!
+2026-12-22T15:57:24.962Z: 8dc9a54a-1075-48c3-854c-55360bd14e4d
+Ping / Pongs: 0
+```
+
+Press `Ctrl+C` to stop forwarding. If you edit the ConfigMap, reapply it with the command above. The reader reads the file on every request, so file changes appear once Kubernetes updates the mount. If you change `MESSAGE`, also restart the Deployment to load the new environment variable.
+
+```bash
+kubectl --context "$kube_context" -n exercises rollout restart deployment/log-output
+kubectl --context "$kube_context" -n exercises rollout status deployment/log-output --timeout=90s
+```
+
 ## Test the counter through the shared Ingress
 
 The Ingress routes `/` to Log Output and `/pingpong` to Ping-pong. Use a cluster where the root path is available for Log Output.
@@ -67,7 +96,7 @@ curl -fsS http://localhost:8081/pingpong && echo
 curl -fsS http://localhost:8081/
 ```
 
-The two Log Output responses each contain a timestamp and UUID followed by a `Ping / Pongs: N` line. The second count should be one higher, for example `0 → 1`.
+Compare the final `Ping / Pongs: N` line in the two Log Output responses. The second count should be one higher, for example `0 → 1`.
 
 ## View container logs
 

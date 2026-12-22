@@ -1,6 +1,8 @@
 const http = require("node:http");
 const fs = require("node:fs/promises");
 
+const MESSAGE = process.env.MESSAGE;
+
 const server = http.createServer(async (req, res) => {
   if (req.method !== "GET" || req.url !== "/") {
     res.writeHead(404);
@@ -10,6 +12,7 @@ const server = http.createServer(async (req, res) => {
   try {
     const log = await fs.readFile("/logs/time", "utf8");
     const latestLine = log.trimEnd().split("\n").at(-1);
+    const information = await fs.readFile("/config/information.txt", "utf8");
 
     if (!latestLine) {
       res.writeHead(503);
@@ -28,7 +31,12 @@ const server = http.createServer(async (req, res) => {
     const pongLine = (await pongResponse.text()).trim();
 
     res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8" });
-    return res.end(`${latestLine}\n${pongLine}\n`);
+    return res.end(
+      `file content: ${information.trim()}\n` +
+        `env variable: MESSAGE=${MESSAGE}\n` +
+        `${latestLine}\n` +
+        `${pongLine}\n`,
+    );
   } catch (error) {
     console.error(error);
     res.writeHead(error.code === "ENOENT" ? 503 : 500);

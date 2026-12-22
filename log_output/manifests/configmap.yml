@@ -1,0 +1,10 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: log-output-config
+  namespace: exercises
+data:
+  MESSAGE: "Hello from ConfigMap!"
+  information.txt: |
+    This is some information.
+    This is another line.

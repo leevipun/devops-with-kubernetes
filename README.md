@@ -24,6 +24,7 @@ University of Helsinki – DevOps with Kubernetes 2026
 - [2.2](https://github.com/leevipun/devops-with-kubernetes/tree/2.2/)
 - [2.3](https://github.com/leevipun/devops-with-kubernetes/tree/2.3/)
 - [2.4](https://github.com/leevipun/devops-with-kubernetes/tree/2.4/)
+- [2.5](https://github.com/leevipun/devops-with-kubernetes/tree/2.5/)
 
 ## AI Usage:
 
