@@ -31,4 +31,20 @@ The final response should contain the task with the same `id` as the POST respon
 
 ## Run on k3d
 
-Follow the [Todo App k3d guide](../todo-app/README.md#run-on-k3d) to deploy both services and test task creation in the browser. The Ingress routes `/todos` to `todo-backend-svc:80`. The Service forwards requests to port `3000` on the backend pod.
+Follow the [Todo App k3d guide](../todo-app/README.md#run-on-k3d) to create the `project` namespace and deploy both applications. The backend Deployment and Service specify `namespace: project`. The shared Ingress routes `/todos` to `todo-backend-svc:80`. The Service forwards requests to port `3000` on the backend pod.
+
+Check the backend in the same k3d cluster.
+
+```bash
+kubectl --context k3d-k3s-default -n project rollout status deployment/todo-backend --timeout=90s
+kubectl --context k3d-k3s-default -n project get service todo-backend-svc
+kubectl --context k3d-k3s-default -n project logs deployment/todo-backend --tail=10
+```
+
+With the Traefik port-forward from the Todo App guide running, fetch the task list in a second terminal.
+
+```bash
+curl -fsS http://localhost:8081/todos
+```
+
+Add a task in the browser and repeat the request. The JSON array should include the new task.
