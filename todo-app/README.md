@@ -2,9 +2,9 @@
 
 A Node.js server serves the page at `/` and a random JPEG from [Lorem Picsum](https://picsum.photos/) at `/image`. The app stores the image as `image.jpg` and uses its modification time to keep serving it for 10 minutes. The first request after expiry fetches a new image. An empty cache or an expired image requires an outbound connection to Lorem Picsum.
 
-The page displays three sample todos and a text field limited to 140 characters. The send button is a placeholder for a later exercise.
+The page loads tasks with `GET /todos`. The form accepts up to 140 characters and submits a JSON request to `POST /todos`. After a successful submission, the page fetches the updated list from [Todo Backend](../todo-backend/README.md).
 
-Run the commands below from the `todo-app` directory.
+The local and Docker commands start the page and image server from the `todo-app` directory. The k3d setup runs both services behind one Ingress.
 
 ## Run locally
 
@@ -29,27 +29,45 @@ Open [http://localhost:3000](http://localhost:3000). The named volume retains `/
 
 ## Run on k3d
 
-Use the `k3s-default` cluster with at least one agent. If it does not exist yet, create it with `k3d cluster create k3s-default --agents 1`.
+Run these commands from the repository root. Use the `k3s-default` cluster with at least one agent. If it does not exist yet, create it with `k3d cluster create k3s-default --agents 1`.
 
-The [PersistentVolume](manifests/persistentvolume.yml) uses `/tmp/kube` on `k3d-k3s-default-agent-0`. The Pod mounts the [PersistentVolumeClaim](manifests/persistentvolumeclaim.yml) at `/data`.
+The [PersistentVolume](manifests/persistentvolume.yml) stores the image cache in `/tmp/kube` on `k3d-k3s-default-agent-0`. The Todo App pod mounts the [PersistentVolumeClaim](manifests/persistentvolumeclaim.yml) at `/data`. Todo Backend stores tasks in memory.
 
 ```bash
+cluster_name=k3s-default
+kube_context=k3d-k3s-default
+tag="todos-$(date +%Y%m%d%H%M%S)"
+
 docker exec k3d-k3s-default-agent-0 mkdir -p /tmp/kube
-docker build -t todo-app:html .
-k3d image import todo-app:html -c k3s-default
-kubectl --context k3d-k3s-default apply -f manifests/
-kubectl --context k3d-k3s-default rollout restart deployment/todo-app
-kubectl --context k3d-k3s-default rollout status deployment/todo-app --timeout=60s
-kubectl --context k3d-k3s-default get pvc todo-pv-claim
+docker build -t "todo-app:$tag" ./todo-app
+docker build -t "todo-backend:$tag" ./todo-backend
+k3d image import "todo-app:$tag" "todo-backend:$tag" -c "$cluster_name"
+
+kubectl --context "$kube_context" apply \
+  -f todo-app/manifests/persistentvolume.yml \
+  -f todo-app/manifests/persistentvolumeclaim.yml \
+  -f todo-app/manifests/service.yaml \
+  -f todo-backend/manifests/service.yml
+
+kubectl set image --local -f todo-app/manifests/deployment.yml "todo-app=todo-app:$tag" -o yaml |
+  kubectl --context "$kube_context" apply -f -
+
+kubectl set image --local -f todo-backend/manifests/deployment.yml "todo-backend=todo-backend:$tag" -o yaml |
+  kubectl --context "$kube_context" apply -f -
+
+kubectl --context "$kube_context" apply -f todo-app/manifests/ingress.yml
+kubectl --context "$kube_context" rollout status deployment/todo-app --timeout=90s
+kubectl --context "$kube_context" rollout status deployment/todo-backend --timeout=90s
+kubectl --context "$kube_context" get pvc todo-pv-claim
 ```
 
-The claim should show `Bound`. Open the app by forwarding its Service.
+The claim should show `Bound`. The Ingress routes `/` and `/image` to Todo App and `/todos` to Todo Backend. Todo App and Log Output both claim `/`. Use a cluster where that path is available for Todo App.
 
 ```bash
-kubectl --context k3d-k3s-default port-forward svc/todo-app-svc 8081:2345
+kubectl --context "$kube_context" -n kube-system port-forward svc/traefik 8081:80
 ```
 
-Keep the command running and open [http://localhost:8081](http://localhost:8081). To test through Traefik instead, forward `8081:80` on `svc/traefik` in the `kube-system` namespace. The Todo App and Log Output Ingresses both claim `/`, so only one should be active when testing that path through Traefik.
+Open [Todo App](http://localhost:8081/), enter a task and click **Lähetä**. Check that the task appears and is still present after refreshing the page. The task should also appear in the [JSON response](http://localhost:8081/todos).
 
 ## Verify the cache survives a Pod replacement
 

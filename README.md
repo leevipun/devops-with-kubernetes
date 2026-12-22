@@ -21,7 +21,8 @@ University of Helsinki – DevOps with Kubernetes 2026
 ## Chapter 3 - More building blocks
 
 - [2.1](https://github.com/leevipun/devops-with-kubernetes/tree/2.1/)
+- [2.1](https://github.com/leevipun/devops-with-kubernetes/tree/2.2/)
 
-AI Usage:
+## AI Usage:
 
 Codex (models: Astra-6.3 and Sol-6.2) have been used to check out the errors and helped me to verify that my code is right and meets the criteria set by the exercise. Used to help write the readme.md files.

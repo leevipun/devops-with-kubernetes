@@ -15,16 +15,77 @@
         height="600"
         style="max-width: 100%; height: auto"
       />
-      <label for="todo">Uusi tehtävä</label>
-      <input id="todo" name="todo" type="text" maxlength="140" />
-      <button type="button">Lähetä</button>
+      <form id="todo-form">
+        <label for="todo">Uusi tehtävä</label>
+        <input id="todo" name="todo" type="text" maxlength="140" required />
+        <button type="submit" disabled>Lähetä</button>
+      </form>
 
       <h2>Tehtävät</h2>
-      <ul>
-        <li>Osta kahvia</li>
-        <li>Kastele kasvit</li>
-        <li>Palauta kurssitehtävä</li>
-      </ul>
+      <p id="todo-status" role="status">Ladataan tehtäviä…</p>
+      <ul id="todo-list"></ul>
     </main>
+    <script>
+      const form = document.querySelector("#todo-form");
+      const input = document.querySelector("#todo");
+      const submit = form.querySelector("button");
+      const list = document.querySelector("#todo-list");
+      const status = document.querySelector("#todo-status");
+
+      async function loadTodos() {
+        try {
+          const response = await fetch("/todos", { cache: "no-store" });
+          if (!response.ok) throw new Error("Todo list request failed");
+
+          const todos = await response.json();
+          const items = todos.map((todo) => {
+            const item = document.createElement("li");
+            item.textContent = todo.text;
+            return item;
+          });
+          list.replaceChildren(...items);
+          status.textContent = items.length ? "" : "Ei vielä tehtäviä.";
+        } catch {
+          status.textContent = "Tehtäviä ei voitu ladata.";
+        }
+      }
+
+      form.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        if (submit.disabled) return;
+
+        const text = input.value.trim();
+        if (!text) {
+          status.textContent = "Kirjoita tehtävän teksti.";
+          input.focus();
+          return;
+        }
+
+        submit.disabled = true;
+        input.readOnly = true;
+        status.textContent = "Tallennetaan tehtävää…";
+        try {
+          const response = await fetch("/todos", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ text }),
+          });
+          if (!response.ok) throw new Error("Todo creation failed");
+
+          form.reset();
+          await loadTodos();
+        } catch {
+          status.textContent = "Tehtävää ei voitu tallentaa.";
+        } finally {
+          submit.disabled = false;
+          input.readOnly = false;
+          input.focus();
+        }
+      });
+
+      loadTodos().finally(() => {
+        submit.disabled = false;
+      });
+    </script>
   </body>
 </html>

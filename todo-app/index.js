@@ -7,7 +7,10 @@ const path = require("node:path");
 const port = process.env.PORT || 3000;
 const page = readFileSync(path.join(__dirname, "index.html"));
 
-const imagePath = path.join(process.env.IMAGE_CACHE_DIR || "/data", "image.jpg");
+const imagePath = path.join(
+  process.env.IMAGE_CACHE_DIR || "/data",
+  "image.jpg",
+);
 const imageMaxAgeMs = 10 * 60 * 1000;
 let imageRequest;
 
@@ -24,12 +27,18 @@ async function getImage() {
   const response = await fetch("https://picsum.photos/1200", {
     signal: AbortSignal.timeout(10000),
   });
-  if (!response.ok || response.headers.get("content-type")?.split(";")[0] !== "image/jpeg") {
+  if (
+    !response.ok ||
+    response.headers.get("content-type")?.split(";")[0] !== "image/jpeg"
+  ) {
     throw new Error(`Picsum did not return a JPEG (HTTP ${response.status})`);
   }
 
   const image = Buffer.from(await response.arrayBuffer());
-  const temporaryPath = path.join(path.dirname(imagePath), `.${randomUUID()}.tmp`);
+  const temporaryPath = path.join(
+    path.dirname(imagePath),
+    `.${randomUUID()}.tmp`,
+  );
   try {
     await writeFile(temporaryPath, image);
     await rename(temporaryPath, imagePath);
