@@ -31,6 +31,17 @@ kubectl --context "$kube_context" create namespace exercises --dry-run=client -o
   kubectl --context "$kube_context" apply -f -
 ```
 
+Create the database password once per new PostgreSQL volume. Keep the existing Secret when redeploying. The [PostgreSQL StatefulSet](../ping-pong/manifests/postgres.yaml) uses the cluster's default StorageClass.
+
+```bash
+if ! kubectl --context "$kube_context" -n exercises get secret ping-pong-db -o name; then
+  openssl rand -hex 24 | tr -d '\n' |
+    kubectl --context "$kube_context" -n exercises create secret generic ping-pong-db --from-file=password=/dev/stdin
+fi
+kubectl --context "$kube_context" apply -f ping-pong/manifests/postgres.yaml
+kubectl --context "$kube_context" -n exercises rollout status statefulset/ping-pong-db --timeout=180s
+```
+
 Apply the ConfigMap before starting the reader, then deploy both applications with the new image tags.
 
 ```bash

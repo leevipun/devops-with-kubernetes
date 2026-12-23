@@ -1,32 +1,47 @@
 const http = require("node:http");
-const fs = require("node:fs");
+const { Pool } = require("pg");
 
-const counterPath = "./data/ping-pongs";
-const tempPath = `${counterPath}.tmp`;
-let counter = 0;
-
-try {
-  counter = Number(fs.readFileSync(counterPath, "utf8"));
-} catch (error) {
-  if (error.code !== "ENOENT") throw error;
-}
+const pool = new Pool();
+pool.on("error", (error) => console.error(error.message));
 
 const server = http.createServer(async (req, res) => {
-  if (req.method === "GET" && req.url === "/pingpong") {
-    const reply = `pong ${counter}`;
-    counter += 1;
-    return res.end(reply);
-  }
+  res.setHeader("Content-Type", "text/plain; charset=utf-8");
+  try {
+    if (req.method === "GET" && req.url === "/pingpong") {
+      // Return the previous value while incrementing the row atomically.
+      const { rows } = await pool.query(
+        "UPDATE counter SET count = count + 1 WHERE id = 1 RETURNING count - 1 AS previous",
+      );
+      return res.end(`pong ${rows[0].previous}`);
+    }
 
-  if (req.method === "GET" && req.url === "/pongs") {
-    const reply = `Ping / Pongs: ${counter}`;
-    res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8" });
-    return res.end(reply);
-  }
+    if (req.method === "GET" && req.url === "/pongs") {
+      const { rows } = await pool.query("SELECT count FROM counter WHERE id = 1");
+      return res.end(`Ping / Pongs: ${rows[0].count}`);
+    }
 
-  res.end("OK");
+    res.end("OK");
+  } catch (error) {
+    console.error("Counter query failed:", error.message);
+    res.statusCode = 503;
+    res.end("Counter unavailable");
+  }
 });
 
-server.listen(3002, () => {
-  console.log("Server started in port 3000");
-});
+async function start() {
+  try {
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS counter (
+        id integer PRIMARY KEY,
+        count bigint NOT NULL DEFAULT 0
+      );
+      INSERT INTO counter (id) VALUES (1) ON CONFLICT DO NOTHING;
+    `);
+    server.listen(Number(process.env.PORT));
+  } catch (error) {
+    console.error("Database not ready:", error.message);
+    setTimeout(start, 3000);
+  }
+}
+
+start();
