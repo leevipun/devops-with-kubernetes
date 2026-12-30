@@ -1,0 +1,29 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: wikipedia-todo
+  namespace: project
+spec:
+  schedule: "0 * * * *"
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 180
+      template:
+        spec:
+          restartPolicy: Never
+          containers:
+            - name: wikipedia-todo
+              image: todo-backend:2.9
+              command: ["node", "cronjob.js"]
+              env:
+                - name: RANDOM_URL
+                  value: https://en.wikipedia.org/wiki/Special:Random
+                - name: TODOS_URL
+                  value: http://todo-backend-svc/todos
+                - name: MAX_TODO_LENGTH
+                  valueFrom:
+                    configMapKeyRef:
+                      name: todo-backend-config
+                      key: MAX_TODO_LENGTH

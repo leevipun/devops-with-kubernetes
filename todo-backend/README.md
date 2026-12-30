@@ -82,3 +82,28 @@ kubectl --context k3d-k3s-default -n project rollout status deployment/todo-back
 ```
 
 Repeat the GET request after the backend reconnects. The same task ID and text should still appear. Keep the database PVC and Secret.
+
+## Hourly Wikipedia todo
+
+The [wikipedia-todo CronJob](manifests/cronjob.yml) runs at the start of every hour in `project`. It reads the `Location` header from Wikipedia's `Special:Random` redirect and sends `Read <URL>` to `POST http://todo-backend-svc/todos`. If the URL makes the task longer than `MAX_TODO_LENGTH`, the job tries another article. The Deployment runs `node index.js` and the CronJob runs [`node cronjob.js`](cronjob.js) from the same backend image. The job needs no database credentials.
+
+For an existing installation, run the following from the repository root. Skip this step if you used the full Todo App setup, which deploys both workloads with the same timestamped tag.
+
+```bash
+docker build -t todo-backend:2.9 ./todo-backend
+k3d image import todo-backend:2.9 -c k3s-default
+kubectl --context k3d-k3s-default apply -f todo-backend/manifests/deployment.yml -f todo-backend/manifests/cronjob.yml
+kubectl --context k3d-k3s-default -n project rollout status deployment/todo-backend --timeout=90s
+kubectl --context k3d-k3s-default -n project get cronjob wikipedia-todo
+```
+
+To test immediately, wait until the backend is serving requests, then run one job. Each successful test adds a real task.
+
+```bash
+job="wiki-test-$(date +%s)"
+kubectl --context k3d-k3s-default -n project create job "$job" --from=cronjob/wikipedia-todo
+kubectl --context k3d-k3s-default -n project wait --for=condition=complete "job/$job" --timeout=180s
+kubectl --context k3d-k3s-default -n project logs "job/$job"
+```
+
+Refresh the Todo App and check that the new task matches the line in the job log.

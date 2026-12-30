@@ -99,6 +99,8 @@ kubectl set image --local -f todo-backend/manifests/deployment.yml "todo-backend
   kubectl --context "$kube_context" apply -f -
 
 kubectl --context "$kube_context" apply -f todo-app/manifests/ingress.yml
+kubectl set image --local -f todo-backend/manifests/cronjob.yml "wikipedia-todo=todo-backend:$tag" -o yaml |
+  kubectl --context "$kube_context" apply -f -
 kubectl --context "$kube_context" -n project rollout status deployment/todo-app --timeout=90s
 kubectl --context "$kube_context" -n project rollout status deployment/todo-backend --timeout=90s
 kubectl --context "$kube_context" -n project get deployments,statefulsets,pods,services,ingress,pvc,configmaps
@@ -106,6 +108,8 @@ kubectl --context "$kube_context" get pv todo-pv-claim
 ```
 
 The database claim `data-todo-db-0` should show `Bound`. The backend retries setup every three seconds until PostgreSQL accepts connections. Both Deployments should show `1/1` ready. The volume should show `Bound` with `project/todo-pv-claim` in the `CLAIM` column. If you see `default/todo-pv-claim`, the old claim still holds the volume.
+
+The [Wikipedia CronJob](../todo-backend/README.md#hourly-wikipedia-todo) adds a reading task at the start of each hour.
 
 ## Test through Traefik
 
