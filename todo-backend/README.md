@@ -69,6 +69,41 @@ curl -fsS http://localhost:8081/todos
 
 Add a task in the browser and repeat the request. The JSON array should include the new task.
 
+## Verify request logging
+
+Deploy the [Todo App](../todo-app/README.md#run-on-k3d) and set up [monitoring](../monitoring/README.md) before sending the test requests. The browser limits input to 140 characters, so use curl to test the backend directly. Use sample text because the backend logs task contents.
+
+```bash
+kubectl --context k3d-k3s-default -n project port-forward svc/todo-backend-svc 3000:80
+```
+
+In a second terminal, submit one task at the configured limit and one just over it. The first request saves a task in PostgreSQL.
+
+```bash
+for length in 140 141; do
+  text=$(printf '%0*d' "$length" 0)
+  curl -i http://localhost:3000/todos \
+    -H 'Content-Type: application/json' \
+    -d "{\"text\":\"$text\"}"
+  echo
+done
+
+kubectl --context k3d-k3s-default -n project logs deployment/todo-backend --since=5m
+```
+
+| Length | HTTP response | Expected log after `INFO: New todo received` |
+| --- | --- | --- |
+| 140 | `201 Created` | `INFO: Todo ... saved successfully` |
+| 141 | `400 Bad Request` | `WARN: Todo rejected: length 141 exceeds limit 140. Content: ...` |
+
+In [Grafana Explore](http://localhost:3001/explore), select **Loki**, switch to **Code**, and run this query over the last 15 minutes.
+
+```logql
+{namespace="project", pod=~"todo-backend-.*"} |= "Todo rejected"
+```
+
+Check that the warning includes the rejected text. Remove the `|= "Todo rejected"` filter to see both requests and the successful save.
+
 ## Verify persistence
 
 Create a task through the form and note its ID from `GET /todos`. On a test cluster, check the stored rows and restart both workloads.
@@ -90,9 +125,13 @@ The [wikipedia-todo CronJob](manifests/cronjob.yml) runs at the start of every h
 For an existing installation, run the following from the repository root. Skip this step if you used the full Todo App setup, which deploys both workloads with the same timestamped tag.
 
 ```bash
-docker build -t todo-backend:2.9 ./todo-backend
-k3d image import todo-backend:2.9 -c k3s-default
-kubectl --context k3d-k3s-default apply -f todo-backend/manifests/deployment.yml -f todo-backend/manifests/cronjob.yml
+tag="todos-$(date +%Y%m%d%H%M%S)"
+docker build -t "todo-backend:$tag" ./todo-backend
+k3d image import "todo-backend:$tag" -c k3s-default
+kubectl set image --local -f todo-backend/manifests/deployment.yml "todo-backend=todo-backend:$tag" -o yaml |
+  kubectl --context k3d-k3s-default apply -f -
+kubectl set image --local -f todo-backend/manifests/cronjob.yml "wikipedia-todo=todo-backend:$tag" -o yaml |
+  kubectl --context k3d-k3s-default apply -f -
 kubectl --context k3d-k3s-default -n project rollout status deployment/todo-backend --timeout=90s
 kubectl --context k3d-k3s-default -n project get cronjob wikipedia-todo
 ```

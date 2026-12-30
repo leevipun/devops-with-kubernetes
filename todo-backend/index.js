@@ -19,7 +19,9 @@ async function handleRequest(req, res) {
   }
 
   if (req.method === "GET") {
-    const { rows } = await pool.query("SELECT id, text FROM todos ORDER BY position");
+    const { rows } = await pool.query(
+      "SELECT id, text FROM todos ORDER BY position",
+    );
     return sendJson(res, 200, rows);
   }
 
@@ -44,9 +46,17 @@ async function handleRequest(req, res) {
   } catch {
     return sendJson(res, 400, { error: "Expected a JSON body" });
   }
-
+  console.log("INFO: New todo received:", input?.text);
   const text = typeof input?.text === "string" ? input.text.trim() : "";
-  if (!text || text.length > maxTodoLength) {
+  if (!text) {
+    console.error(`WARN: Todo rejected: empty todo`);
+    return sendJson(res, 400, {
+      error: `text must contain 1 to ${maxTodoLength} characters`,
+    });
+  } else if (text.length > maxTodoLength) {
+    console.error(
+      `WARN: Todo rejected: length ${text.length} exceeds limit ${maxTodoLength}. Content: ${text}`,
+    );
     return sendJson(res, 400, {
       error: `text must contain 1 to ${maxTodoLength} characters`,
     });
@@ -56,6 +66,7 @@ async function handleRequest(req, res) {
     "INSERT INTO todos (id, text) VALUES ($1, $2) RETURNING id, text",
     [randomUUID(), text],
   );
+  console.log(`INFO: Todo ${text} saved successfully`);
   return sendJson(res, 201, rows[0]);
 }
 
