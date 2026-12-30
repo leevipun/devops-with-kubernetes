@@ -34,6 +34,7 @@ University of Helsinki – DevOps with Kubernetes 2026
 ## Chapter 4 - To the cloud
 
 - [3.1](https://github.com/leevipun/devops-with-kubernetes/tree/3.1/)
+- [3.2](https://github.com/leevipun/devops-with-kubernetes/tree/3.2/)
 
 ## AI Usage:
 

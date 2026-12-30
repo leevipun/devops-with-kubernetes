@@ -6,6 +6,65 @@ The [ConfigMap](manifests/configmap.yml) named `log-output-config` provides two 
 
 On each `GET /`, the reader returns the file contents, the value of `MESSAGE`, the latest log entry and the count fetched from `http://ping-pong-svc:80/pongs`.
 
+## GKE Ingress (exercise 3.2)
+
+The [shared Ingress](manifests/ingress.yml) routes requests to two NodePort Services in `exercises`. Use the Ingress IP for both applications.
+
+| Public request | Destination | Expected response |
+| --- | --- | --- |
+| `GET /` | [Log Output](manifests/service.yaml) on port 2345 | ConfigMap values, one timestamp and UUID, and the current count |
+| `GET /pingpong` | [Ping-pong](../ping-pong/manifests/service.yaml) on port 80 | `pong N`, then the counter advances by one |
+| `GET /pongs` | Log Output via the `/` prefix rule | `404`. Only the exact path `/pingpong` routes to Ping-pong. |
+
+The reader calls `http://ping-pong-svc:80/pongs` directly inside the cluster. Refreshing `/` reads the counter without incrementing it. Only the newest log line appears. Refresh after five seconds to see a new timestamp with the same UUID while the writer keeps running.
+
+### Deploy from the repository root
+
+If you completed exercise 3.1, reuse the running Ping-pong Deployment, PostgreSQL volume and Secret. For a fresh cluster, follow the [Ping-pong setup](../ping-pong/README.md#connect-to-the-cluster) through the database and application deployment, skipping the standalone LoadBalancer and its public endpoint test.
+
+Connect to the exercise cluster and publish the two AMD64 images to the existing Artifact Registry repository. Check the project and context before deploying.
+
+```bash
+project_id=$(gcloud config get-value project)
+gcloud container clusters get-credentials dwk-cluster --zone=europe-north1-b --project="$project_id"
+kubectl config current-context
+kubectl -n exercises get pods,svc,pvc
+```
+
+```bash
+registry="europe-north1-docker.pkg.dev/$project_id/dwk"
+gcloud auth configure-docker europe-north1-docker.pkg.dev
+docker buildx build --platform linux/amd64 -t "$registry/log-output-writer:3.2" --push ./log_output/writer
+docker buildx build --platform linux/amd64 -t "$registry/log-output-reader:3.2" --push ./log_output/reader
+```
+
+Applying the Ping-pong Service changes it from `LoadBalancer` to `NodePort` and releases its previous public endpoint. The Ingress gets its own address. The commands below use the images from your project without changing the files on disk.
+
+```bash
+kubectl apply -f ping-pong/manifests/service.yaml
+kubectl apply -f log_output/manifests/configmap.yml
+kubectl set image --local -f log_output/manifests/deployment.yml \
+  "writer=$registry/log-output-writer:3.2" "reader=$registry/log-output-reader:3.2" -o yaml |
+  kubectl apply -f -
+kubectl apply -f log_output/manifests/service.yaml
+kubectl apply -f log_output/manifests/ingress.yml
+kubectl -n exercises get ingress log-output -w
+```
+
+### Test the Ingress
+
+Press `Ctrl+C` once an address appears. The load balancer can take a few more minutes to serve requests. Both backends must return HTTP 200 on their own `/` for the health checks. Ping-pong returns `OK` there. Log Output needs its first log entry and a working connection to Ping-pong.
+
+```bash
+kubectl -n exercises describe ingress log-output
+ip=$(kubectl -n exercises get ingress log-output -o jsonpath='{.status.loadBalancer.ingress[0].ip}')
+curl -fsS "http://$ip/"
+curl -fsS "http://$ip/pingpong" && echo
+curl -fsS "http://$ip/"
+```
+
+If the first response ends with `Ping / Pongs: 7`, expect `pong 7` and then `Ping / Pongs: 8` when no other requests increment the counter.
+
 ## Run on k3d
 
 Run these commands from the repository root with Docker running. If you need a cluster, create one with `k3d cluster create k3s-default`. For an existing cluster, use the name from `k3d cluster list` and check its Kubernetes context with `kubectl config get-contexts`.

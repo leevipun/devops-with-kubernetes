@@ -5,9 +5,15 @@
 
 The [StatefulSet and headless Service](manifests/postgres.yaml) run one PostgreSQL 17 replica in `exercises`. The pod mounts the claim `data-ping-pong-db-0` using the cluster's default StorageClass. The [application](manifests/deployment.yml) connects to `ping-pong-db` and retries initialization until it can create the counter table and seed a missing row. Existing counts survive pod replacement. The old in-memory count is not imported.
 
-## Exercise 3.1 – Deploy to GKE
+## GKE Ingress (exercise 3.2)
 
-The [LoadBalancer Service](manifests/service.yaml) exposes Ping-pong on public HTTP port `80` and forwards traffic to container port `3002`. PostgreSQL stays internal. You can test the counter without an Ingress or port forwarding.
+The [Ping-pong Service](manifests/service.yaml) uses `NodePort`. The [shared Ingress](../log_output/manifests/ingress.yml) sends `/pingpong` to this Service and `/` to Log Output. Ping-pong also responds to its own `GET /` health check with HTTP 200 and `OK` without changing the count.
+
+Use the [GKE deployment and test guide](../log_output/README.md#gke-ingress-exercise-32) for both applications. The public `/pongs` path returns 404 because Log Output reads the counter through the internal Service.
+
+## Exercise 3.1 – Standalone LoadBalancer
+
+The following steps reproduce the earlier standalone deployment. If you already have Ping-pong running, go straight to [exercise 3.2](#gke-ingress-exercise-32).
 
 ### Connect to the cluster
 
@@ -52,14 +58,20 @@ openssl rand -hex 24 | tr -d '\n' |
   kubectl -n exercises create secret generic ping-pong-db --from-file=password=/dev/stdin
 ```
 
-Use the published image in the Deployment without editing the checked-in project ID. The final command watches the Service. Press `Ctrl+C` when `EXTERNAL-IP` shows an address.
+Use the published image in the Deployment without editing the checked-in project ID.
 
 ```bash
 kubectl apply -f ping-pong/manifests/postgres.yaml
 kubectl set image --local -f ping-pong/manifests/deployment.yml "ping-pong=$image" -o yaml |
   kubectl apply -f -
-kubectl apply -f ping-pong/manifests/service.yaml
-kubectl -n exercises get pods,svc,pvc
+kubectl -n exercises get pods,pvc
+```
+
+For exercise 3.2, continue with the [shared Ingress setup](../log_output/README.md#deploy-from-the-repository-root). For exercise 3.1 only, override the Service type locally to expose port 80 directly. Press `Ctrl+C` when `EXTERNAL-IP` shows an address.
+
+```bash
+kubectl patch --local -f ping-pong/manifests/service.yaml --type=merge -p '{"spec":{"type":"LoadBalancer"}}' -o yaml |
+  kubectl apply -f -
 kubectl -n exercises get svc ping-pong-svc -w
 ```
 

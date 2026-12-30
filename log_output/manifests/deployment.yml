@@ -25,13 +25,13 @@ spec:
 
       containers:
         - name: writer
-          image: log-output-writer:2.1
+          image: europe-north1-docker.pkg.dev/diesel-post-519321-v7/dwk/log-output-writer:3.2
           volumeMounts:
             - name: logs
               mountPath: /logs
 
         - name: reader
-          image: log-output-reader:2.3
+          image: europe-north1-docker.pkg.dev/diesel-post-519321-v7/dwk/log-output-reader:3.2
           ports:
             - containerPort: 3000
           volumeMounts:
