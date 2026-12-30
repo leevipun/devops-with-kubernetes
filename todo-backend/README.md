@@ -1,32 +1,40 @@
 # Todo Backend
 
-Todo Backend is a Node.js HTTP service that stores tasks in memory. Restarting the process clears the list.
+Todo Backend is a Node.js HTTP service that stores tasks in PostgreSQL 17. The [StatefulSet](manifests/postgres.yaml) runs one replica in `project`. The headless Service `todo-db` provides the database hostname. The claim `data-todo-db-0` uses the default StorageClass and retains tasks across pod replacements.
 
 | Request | Result |
 | --- | --- |
-| `GET /todos` | `200 OK` with a JSON array of tasks. A fresh process returns `[]`. |
+| `GET /todos` | `200 OK` with a JSON array of tasks. An empty database returns `[]`. |
 | `POST /todos` | Accepts a JSON object with a `text` field. Returns `201 Created` with the task's generated `id` and `text`. |
 
 Task text is trimmed and must contain 1 to 140 characters. Invalid JSON or text returns `400 Bad Request`.
 
 ## Configuration
 
-The [Deployment](manifests/deployment.yml) reads three environment variables from [todo-backend-config](manifests/configmap.yml) in the `project` namespace.
+The [Deployment](manifests/deployment.yml) reads its settings from [todo-backend-config](manifests/configmap.yml) in the `project` namespace.
 
 | Variable | Configured value | Purpose |
 | --- | --- | --- |
 | `PORT` | `3000` | HTTP port matching the Service's `targetPort` |
 | `MAX_TODO_LENGTH` | `140` | Maximum length of the trimmed task text |
 | `MAX_BODY_BYTES` | `8192` | Maximum size of the entire request body in bytes. Larger requests return `413`. |
+| `PGHOST` | `todo-db` | PostgreSQL Service |
+| `PGDATABASE` | `todos` | Database created on first startup |
+| `PGUSER` | `postgres` | Database user for this exercise |
+
+The backend reads `PGPASSWORD` and PostgreSQL reads `POSTGRES_PASSWORD` from the same `password` key in the `todo-db` Secret. The backend creates the table if missing and retries startup every three seconds while the database is unavailable.
 
 The frontend reads the same `MAX_TODO_LENGTH` key for the form. See [how to check and change the shared limit](../todo-app/README.md#check-the-shared-task-limit).
 
 ## Run locally
 
-Run from the repository root with Node.js 24. Supply all three settings when starting the process.
+From the repository root, use Node.js 24 and an existing local PostgreSQL database. Set `PGPASSWORD` in your shell if required. Adjust the connection settings to match your local database.
 
 ```bash
-PORT=3000 MAX_TODO_LENGTH=140 MAX_BODY_BYTES=8192 node todo-backend/index.js
+cd todo-backend
+npm ci
+PGHOST=localhost PGUSER=postgres PGDATABASE=todos \
+  PORT=3000 MAX_TODO_LENGTH=140 MAX_BODY_BYTES=8192 node index.js
 ```
 
 In a second terminal, fetch the list, add a task and fetch it again.
@@ -60,3 +68,17 @@ curl -fsS http://localhost:8081/todos
 ```
 
 Add a task in the browser and repeat the request. The JSON array should include the new task.
+
+## Verify persistence
+
+Create a task through the form and note its ID from `GET /todos`. On a test cluster, check the stored rows and restart both workloads.
+
+```bash
+kubectl --context k3d-k3s-default -n project exec todo-db-0 -- psql -U postgres -d todos -c 'SELECT id, text FROM todos ORDER BY position'
+kubectl --context k3d-k3s-default -n project rollout restart statefulset/todo-db
+kubectl --context k3d-k3s-default -n project rollout status statefulset/todo-db --timeout=120s
+kubectl --context k3d-k3s-default -n project rollout restart deployment/todo-backend
+kubectl --context k3d-k3s-default -n project rollout status deployment/todo-backend --timeout=90s
+```
+
+Repeat the GET request after the backend reconnects. The same task ID and text should still appear. Keep the database PVC and Secret.

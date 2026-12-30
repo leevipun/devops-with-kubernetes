@@ -53,7 +53,7 @@ Open [http://localhost:1414/](http://localhost:1414/).
 
 Run these commands from the repository root with Docker running. If the cluster does not exist yet, run `k3d cluster create k3s-default`.
 
-Both Deployments, both Services, the Ingress and the [PersistentVolumeClaim](manifests/persistentvolumeclaim.yml) specify the `project` namespace. The [PersistentVolume](manifests/persistentvolume.yml) is cluster-scoped. It uses `/tmp/kube` on `k3d-k3s-default-server-0`, which Todo App mounts at `/data` for the image cache. Todo Backend stores tasks in memory.
+Both Deployments, the Services, the Ingress and the [PersistentVolumeClaim](manifests/persistentvolumeclaim.yml) specify the `project` namespace. The [PersistentVolume](manifests/persistentvolume.yml) is cluster-scoped. It uses `/tmp/kube` on `k3d-k3s-default-server-0`, which Todo App mounts at `/data` for the image cache. Todo Backend stores tasks in a separate [PostgreSQL StatefulSet](../todo-backend/manifests/postgres.yaml) with one replica and its own 1 GiB claim. A new database starts empty. Tasks held in memory by the previous version are lost when that backend stops.
 
 Create the namespace and cache directory before deploying. You can repeat these steps on an existing cluster.
 
@@ -64,6 +64,13 @@ kube_context=k3d-k3s-default
 kubectl --context "$kube_context" create namespace project --dry-run=client -o yaml |
   kubectl --context "$kube_context" apply -f -
 docker exec k3d-k3s-default-server-0 mkdir -p /tmp/kube
+```
+
+Create the database Secret once, before the first deployment. Reuse it for the lifetime of the database volume. Replacing the Secret alone does not change the password in PostgreSQL.
+
+```bash
+openssl rand -hex 24 | tr -d '\n' |
+  kubectl --context "$kube_context" -n project create secret generic todo-db --from-file=password=/dev/stdin
 ```
 
 Build and import both images in the same terminal. Apply both ConfigMaps before starting the Deployments because the frontend also needs the backend ConfigMap.
@@ -77,10 +84,13 @@ k3d image import "todo-app:$tag" "todo-backend:$tag" -c "$cluster_name"
 kubectl --context "$kube_context" apply \
   -f todo-app/manifests/configmap.yml \
   -f todo-backend/manifests/configmap.yml \
+  -f todo-backend/manifests/postgres.yaml \
   -f todo-app/manifests/persistentvolume.yml \
   -f todo-app/manifests/persistentvolumeclaim.yml \
   -f todo-app/manifests/service.yaml \
   -f todo-backend/manifests/service.yml
+
+kubectl --context "$kube_context" -n project rollout status statefulset/todo-db --timeout=180s
 
 kubectl set image --local -f todo-app/manifests/deployment.yml "todo-app=todo-app:$tag" -o yaml |
   kubectl --context "$kube_context" apply -f -
@@ -91,11 +101,11 @@ kubectl set image --local -f todo-backend/manifests/deployment.yml "todo-backend
 kubectl --context "$kube_context" apply -f todo-app/manifests/ingress.yml
 kubectl --context "$kube_context" -n project rollout status deployment/todo-app --timeout=90s
 kubectl --context "$kube_context" -n project rollout status deployment/todo-backend --timeout=90s
-kubectl --context "$kube_context" -n project get deployments,pods,services,ingress,pvc,configmaps
+kubectl --context "$kube_context" -n project get deployments,statefulsets,pods,services,ingress,pvc,configmaps
 kubectl --context "$kube_context" get pv todo-pv-claim
 ```
 
-Both Deployments should show `1/1` ready. The volume should show `Bound` with `project/todo-pv-claim` in the `CLAIM` column. If you see `default/todo-pv-claim`, the old claim still holds the volume.
+The database claim `data-todo-db-0` should show `Bound`. The backend retries setup every three seconds until PostgreSQL accepts connections. Both Deployments should show `1/1` ready. The volume should show `Bound` with `project/todo-pv-claim` in the `CLAIM` column. If you see `default/todo-pv-claim`, the old claim still holds the volume.
 
 ## Test through Traefik
 
@@ -126,7 +136,7 @@ kubectl --context k3d-k3s-default -n project exec deployment/todo-app -- printen
 kubectl --context k3d-k3s-default -n project exec deployment/todo-backend -- printenv MAX_TODO_LENGTH
 ```
 
-If you change `MAX_TODO_LENGTH`, reapply the backend ConfigMap and restart both Deployments to refresh their environment variables. Restarting the backend clears in-memory tasks. The images can stay the same.
+If you change `MAX_TODO_LENGTH`, reapply the backend ConfigMap and restart both Deployments to refresh their environment variables. Existing tasks remain in PostgreSQL. The images can stay the same.
 
 ```bash
 kubectl --context k3d-k3s-default apply -f todo-backend/manifests/configmap.yml

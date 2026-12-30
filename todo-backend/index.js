@@ -1,23 +1,26 @@
 const { randomUUID } = require("node:crypto");
 const http = require("node:http");
+const { Pool } = require("pg");
 
 const port = Number(process.env.PORT);
 const maxTodoLength = Number(process.env.MAX_TODO_LENGTH);
 const maxBodyBytes = Number(process.env.MAX_BODY_BYTES);
-const todos = [];
+const pool = new Pool();
+pool.on("error", (error) => console.error(error.message));
 
 function sendJson(res, status, value) {
   res.writeHead(status, { "Content-Type": "application/json; charset=utf-8" });
   res.end(JSON.stringify(value));
 }
 
-const server = http.createServer(async (req, res) => {
+async function handleRequest(req, res) {
   if (req.url.split("?", 1)[0] !== "/todos") {
     return sendJson(res, 404, { error: "Not found" });
   }
 
   if (req.method === "GET") {
-    return sendJson(res, 200, todos);
+    const { rows } = await pool.query("SELECT id, text FROM todos ORDER BY position");
+    return sendJson(res, 200, rows);
   }
 
   if (req.method !== "POST") {
@@ -49,11 +52,38 @@ const server = http.createServer(async (req, res) => {
     });
   }
 
-  const todo = { id: randomUUID(), text };
-  todos.push(todo);
-  return sendJson(res, 201, todo);
+  const { rows } = await pool.query(
+    "INSERT INTO todos (id, text) VALUES ($1, $2) RETURNING id, text",
+    [randomUUID(), text],
+  );
+  return sendJson(res, 201, rows[0]);
+}
+
+const server = http.createServer((req, res) => {
+  handleRequest(req, res).catch((error) => {
+    console.error(error.message);
+    sendJson(res, 503, { error: "Todo service unavailable" });
+  });
 });
 
-server.listen(port, () => {
-  console.log("Todo backend listening on port", server.address().port);
-});
+async function start() {
+  try {
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS todos (
+        id uuid PRIMARY KEY,
+        text text NOT NULL,
+        position bigint GENERATED ALWAYS AS IDENTITY
+      )
+    `);
+  } catch (error) {
+    console.error("Database initialization failed:", error.message);
+    setTimeout(start, 3000);
+    return;
+  }
+
+  server.listen(port, () => {
+    console.log("Todo backend listening on port", server.address().port);
+  });
+}
+
+start();

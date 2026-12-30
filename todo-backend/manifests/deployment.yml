@@ -12,23 +12,16 @@ spec:
     spec:
       containers:
         - name: todo-backend
-          image: todo-backend:2.6
+          image: todo-backend:2.8
+          envFrom:
+            - configMapRef:
+                name: todo-backend-config
           env:
-            - name: PORT
+            - name: PGPASSWORD
               valueFrom:
-                configMapKeyRef:
-                  name: todo-backend-config
-                  key: PORT
-            - name: MAX_TODO_LENGTH
-              valueFrom:
-                configMapKeyRef:
-                  name: todo-backend-config
-                  key: MAX_TODO_LENGTH
-            - name: MAX_BODY_BYTES
-              valueFrom:
-                configMapKeyRef:
-                  name: todo-backend-config
-                  key: MAX_BODY_BYTES
+                secretKeyRef:
+                  name: todo-db
+                  key: password
     metadata:
       labels:
         app: todo-backend

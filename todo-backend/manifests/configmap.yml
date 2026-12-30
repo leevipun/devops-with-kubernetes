@@ -7,3 +7,6 @@ data:
   PORT: "3000"
   MAX_TODO_LENGTH: "140"
   MAX_BODY_BYTES: "8192"
+  PGHOST: todo-db
+  PGUSER: postgres
+  PGDATABASE: todos
