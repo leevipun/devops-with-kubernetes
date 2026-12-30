@@ -6,9 +6,9 @@ The [ConfigMap](manifests/configmap.yml) named `log-output-config` provides two 
 
 On each `GET /`, the reader returns the file contents, the value of `MESSAGE`, the latest log entry and the count fetched from `http://ping-pong-svc:80/pongs`.
 
-## GKE Ingress (exercise 3.2)
+## GKE Gateway API
 
-The [shared Ingress](manifests/ingress.yml) routes requests to two NodePort Services in `exercises`. Use the Ingress IP for both applications.
+The [Gateway](manifests/gateway.yml) listens on HTTP port 80. The [HTTPRoute](manifests/route.yml) sends requests to two ClusterIP Services in `exercises`. Both applications share one public IP.
 
 | Public request | Destination | Expected response |
 | --- | --- | --- |
@@ -17,6 +17,12 @@ The [shared Ingress](manifests/ingress.yml) routes requests to two NodePort Serv
 | `GET /pongs` | Log Output via the `/` prefix rule | `404`. Only the exact path `/pingpong` routes to Ping-pong. |
 
 The reader calls `http://ping-pong-svc:80/pongs` directly inside the cluster. Refreshing `/` reads the counter without incrementing it. Only the newest log line appears. Refresh after five seconds to see a new timestamp with the same UUID while the writer keeps running.
+
+### Choose a starting point
+
+- **Already running exercise 3.2** – [enable the Gateway API](#enable-the-gateway-api) and reuse both Deployments, the ConfigMap, the database and its Secret. No image rebuild is needed.
+- **New cluster or exercise 3.1** – complete the application setup below first.
+- **Reproducing exercise 3.2** – use the [Ingress instructions](#gke-ingress-exercise-32) after the application setup.
 
 ### Deploy from the repository root
 
@@ -38,32 +44,87 @@ docker buildx build --platform linux/amd64 -t "$registry/log-output-writer:3.2" 
 docker buildx build --platform linux/amd64 -t "$registry/log-output-reader:3.2" --push ./log_output/reader
 ```
 
-Applying the Ping-pong Service changes it from `LoadBalancer` to `NodePort` and releases its previous public endpoint. The Ingress gets its own address. The commands below use the images from your project without changing the files on disk.
+Deploy the reader and writer using images from your project. The next steps create the Services.
 
 ```bash
-kubectl apply -f ping-pong/manifests/service.yaml
 kubectl apply -f log_output/manifests/configmap.yml
 kubectl set image --local -f log_output/manifests/deployment.yml \
   "writer=$registry/log-output-writer:3.2" "reader=$registry/log-output-reader:3.2" -o yaml |
   kubectl apply -f -
-kubectl apply -f log_output/manifests/service.yaml
-kubectl apply -f log_output/manifests/ingress.yml
-kubectl -n exercises get ingress log-output -w
 ```
 
-### Test the Ingress
+### Enable the Gateway API
 
-Press `Ctrl+C` once an address appears. The load balancer can take a few more minutes to serve requests. Both backends must return HTTP 200 on their own `/` for the health checks. Ping-pong returns `OK` there. Log Output needs its first log entry and a working connection to Ping-pong.
+Run from the repository root. Check that the selected project and Kubernetes context point to the intended GKE cluster.
 
 ```bash
-kubectl -n exercises describe ingress log-output
-ip=$(kubectl -n exercises get ingress log-output -o jsonpath='{.status.loadBalancer.ingress[0].ip}')
+project_id=$(gcloud config get-value project)
+gcloud container clusters get-credentials dwk-cluster --zone=europe-north1-b --project="$project_id"
+kubectl config current-context
+kubectl get gatewayclass
+```
+
+If the Gateway API is disabled, enable it on the existing cluster. Wait until `gke-l7-global-external-managed` shows `ACCEPTED=True` before switching traffic. Press `Ctrl+C` to stop watching.
+
+```bash
+gcloud container clusters update dwk-cluster --zone=europe-north1-b --project="$project_id" --gateway-api=standard
+kubectl get gatewayclass -w
+```
+
+### Switch to the Gateway
+
+GKE cannot attach the same Service to both an Ingress and a Gateway. Removing the old Ingress retires its public endpoint. Expect a short interruption while the Gateway gets its own address. Wait for deletion to finish before continuing.
+
+```bash
+kubectl -n exercises delete ingress log-output --ignore-not-found --wait=true --timeout=10m
+```
+
+Apply the two Services, Gateway and HTTPRoute individually. Applying the whole directory would recreate the old Ingress.
+
+```bash
+kubectl apply -f ping-pong/manifests/service.yaml -f log_output/manifests/service.yaml
+kubectl apply -f log_output/manifests/gateway.yml -f log_output/manifests/route.yml
+kubectl -n exercises wait --for=condition=Programmed gateway/log-output-gateway --timeout=10m
+kubectl -n exercises get gateway,httproute,svc
+kubectl -n exercises describe httproute log-output-route
+```
+
+Check that the Gateway has an address and the route reports `Accepted=True` and `ResolvedRefs=True` for `log-output-gateway`.
+
+### Test the Gateway
+
+```bash
+ip=$(kubectl -n exercises get gateway log-output-gateway -o jsonpath='{.status.addresses[0].value}')
 curl -fsS "http://$ip/"
 curl -fsS "http://$ip/pingpong" && echo
 curl -fsS "http://$ip/"
 ```
 
 If the first response ends with `Ping / Pongs: 7`, expect `pong 7` and then `Ping / Pongs: 8` when no other requests increment the counter.
+
+An empty response or a temporary 404 at `/` can occur for a few minutes after the Gateway reports `Programmed=True`. Retry the root request. If it still fails, check `kubectl -n exercises describe gateway log-output-gateway` and the pod logs. Both backends must respond to their own `GET /` health checks with HTTP 200. Log Output needs its first log entry and a working connection to Ping-pong.
+
+## GKE Ingress (exercise 3.2)
+
+To reproduce the earlier exercise on a cluster without a Gateway using these Services, complete the [application setup](#deploy-from-the-repository-root) first. These commands render the Services as NodePorts locally and leave the checked-in ClusterIP manifests unchanged. This replaces any standalone Ping-pong LoadBalancer endpoint.
+
+```bash
+for service in ping-pong/manifests/service.yaml log_output/manifests/service.yaml; do
+  kubectl patch --local -f "$service" --type=merge -p '{"spec":{"type":"NodePort"}}' -o yaml |
+    kubectl apply -f -
+done
+kubectl apply -f log_output/manifests/ingress.yml
+kubectl -n exercises get ingress log-output -w
+```
+
+Press `Ctrl+C` when the address appears. Use the Ingress IP for both applications.
+
+```bash
+ip=$(kubectl -n exercises get ingress log-output -o jsonpath='{.status.loadBalancer.ingress[0].ip}')
+curl -fsS "http://$ip/"
+curl -fsS "http://$ip/pingpong" && echo
+curl -fsS "http://$ip/"
+```
 
 ## Run on k3d
 

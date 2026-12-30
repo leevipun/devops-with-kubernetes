@@ -5,15 +5,21 @@
 
 The [StatefulSet and headless Service](manifests/postgres.yaml) run one PostgreSQL 17 replica in `exercises`. The pod mounts the claim `data-ping-pong-db-0` using the cluster's default StorageClass. The [application](manifests/deployment.yml) connects to `ping-pong-db` and retries initialization until it can create the counter table and seed a missing row. Existing counts survive pod replacement. The old in-memory count is not imported.
 
+## GKE Gateway API
+
+The [HTTPRoute](../log_output/manifests/route.yml) sends exactly `/pingpong` to the [ClusterIP Service](manifests/service.yaml) on port 80. The Service forwards requests to port 3002. Ping-pong responds to its own `GET /` health check with HTTP 200 and `OK` without changing the count.
+
+The public `/` serves Log Output. It reads `/pongs` over the cluster network, so use `/` to see the count through the Gateway. A public request to `/pongs` goes to Log Output and returns 404.
+
+Follow the [shared Gateway setup and counter test](../log_output/README.md#gke-gateway-api). If both apps already run behind the exercise 3.2 Ingress, start at [Enable the Gateway API](../log_output/README.md#enable-the-gateway-api).
+
 ## GKE Ingress (exercise 3.2)
 
-The [Ping-pong Service](manifests/service.yaml) uses `NodePort`. The [shared Ingress](../log_output/manifests/ingress.yml) sends `/pingpong` to this Service and `/` to Log Output. Ping-pong also responds to its own `GET /` health check with HTTP 200 and `OK` without changing the count.
-
-Use the [GKE deployment and test guide](../log_output/README.md#gke-ingress-exercise-32) for both applications. The public `/pongs` path returns 404 because Log Output reads the counter through the internal Service.
+The [earlier Ingress setup](../log_output/README.md#gke-ingress-exercise-32) uses NodePort overrides for both Services. Use it only when these Services are separate from the Gateway.
 
 ## Exercise 3.1 – Standalone LoadBalancer
 
-The following steps reproduce the earlier standalone deployment. If you already have Ping-pong running, go straight to [exercise 3.2](#gke-ingress-exercise-32).
+The following steps reproduce the earlier standalone deployment. For a new Gateway installation, follow the steps below through the database and application deployment.
 
 ### Connect to the cluster
 
@@ -67,7 +73,7 @@ kubectl set image --local -f ping-pong/manifests/deployment.yml "ping-pong=$imag
 kubectl -n exercises get pods,pvc
 ```
 
-For exercise 3.2, continue with the [shared Ingress setup](../log_output/README.md#deploy-from-the-repository-root). For exercise 3.1 only, override the Service type locally to expose port 80 directly. Press `Ctrl+C` when `EXTERNAL-IP` shows an address.
+For Gateway API or exercise 3.2, continue with the [Log Output setup](../log_output/README.md#deploy-from-the-repository-root). For exercise 3.1 only, override the Service type locally to expose port 80 directly. Press `Ctrl+C` when `EXTERNAL-IP` shows an address.
 
 ```bash
 kubectl patch --local -f ping-pong/manifests/service.yaml --type=merge -p '{"spec":{"type":"LoadBalancer"}}' -o yaml |
@@ -109,8 +115,7 @@ For local testing, the commands below use the imported image and a ClusterIP Ser
 kubectl --context k3d-k3s-default apply -f ping-pong/manifests/postgres.yaml
 kubectl set image --local -f ping-pong/manifests/deployment.yml ping-pong=ping-pong:3.1 -o yaml |
   kubectl --context k3d-k3s-default apply -f -
-kubectl patch --local -f ping-pong/manifests/service.yaml --type=merge -p '{"spec":{"type":"ClusterIP"}}' -o yaml |
-  kubectl --context k3d-k3s-default apply -f -
+kubectl --context k3d-k3s-default apply -f ping-pong/manifests/service.yaml
 kubectl --context k3d-k3s-default -n exercises rollout status statefulset/ping-pong-db --timeout=180s
 kubectl --context k3d-k3s-default -n exercises rollout status deployment/ping-pong --timeout=120s
 kubectl --context k3d-k3s-default -n exercises get pods,pvc
