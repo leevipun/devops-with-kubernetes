@@ -10,23 +10,23 @@ On each `GET /`, the reader returns the file contents, the value of `MESSAGE`, t
 
 The [Gateway](manifests/gateway.yml) listens on HTTP port 80. The [HTTPRoute](manifests/route.yml) sends requests to two ClusterIP Services in `exercises`. Both applications share one public IP.
 
+In exercise 3.4, the more specific `/pingpong` rule uses `PathPrefix` and a `URLRewrite` filter. It replaces that prefix with `/` before the request reaches Ping-pong. The browser stays on `/pingpong`. The Log Output rule has no rewrite.
+
 | Public request | Destination | Expected response |
 | --- | --- | --- |
 | `GET /` | [Log Output](manifests/service.yaml) on port 2345 | ConfigMap values, one timestamp and UUID, and the current count |
 | `GET /pingpong` | [Ping-pong](../ping-pong/manifests/service.yaml) on port 80 | `pong N`, then the counter advances by one |
-| `GET /pongs` | Log Output via the `/` prefix rule | `404`. Only the exact path `/pingpong` routes to Ping-pong. |
+| `GET /pongs` | Log Output via the `/` prefix rule | `404`. The reader only serves its root path. |
 
 The reader calls `http://ping-pong-svc:80/pongs` directly inside the cluster. Refreshing `/` reads the counter without incrementing it. Only the newest log line appears. Refresh after five seconds to see a new timestamp with the same UUID while the writer keeps running.
 
 ### Choose a starting point
 
-- **Already running exercise 3.2** – [enable the Gateway API](#enable-the-gateway-api) and reuse both Deployments, the ConfigMap, the database and its Secret. No image rebuild is needed.
-- **New cluster or exercise 3.1** – complete the application setup below first.
-- **Reproducing exercise 3.2** – use the [Ingress instructions](#gke-ingress-exercise-32) after the application setup.
+- **Existing Gateway from 3.3** – [upgrade Ping-pong and the HTTPRoute](../ping-pong/README.md#upgrade-an-existing-gateway). The reader and writer images are unchanged.
+- **New cluster** – follow the [Ping-pong setup](../ping-pong/README.md#fresh-gke-deployment) first, then continue below.
+- **Migrating from Ingress** – [publish Ping-pong 3.4](../ping-pong/README.md#publish-the-image) and [update the Deployment](../ping-pong/README.md#deploy-the-database-and-application) using the existing database and Secret. If Log Output is already running, skip to [Enable the Gateway API](#enable-the-gateway-api).
 
 ### Deploy from the repository root
-
-If you completed exercise 3.1, reuse the running Ping-pong Deployment, PostgreSQL volume and Secret. For a fresh cluster, follow the [Ping-pong setup](../ping-pong/README.md#connect-to-the-cluster) through the database and application deployment, skipping the standalone LoadBalancer and its public endpoint test.
 
 Connect to the exercise cluster and publish the two AMD64 images to the existing Artifact Registry repository. Check the project and context before deploying.
 
@@ -100,31 +100,13 @@ curl -fsS "http://$ip/pingpong" && echo
 curl -fsS "http://$ip/"
 ```
 
-If the first response ends with `Ping / Pongs: 7`, expect `pong 7` and then `Ping / Pongs: 8` when no other requests increment the counter.
+The first and last requests should show Log Output. The middle request should return `pong N` and increment the counter. A plain `OK` can indicate that the old route still forwards `/pingpong` unchanged. GKE health checks on Ping-pong's own `/` also increment the counter, so the final count can increase by more than one.
 
 An empty response or a temporary 404 at `/` can occur for a few minutes after the Gateway reports `Programmed=True`. Retry the root request. If it still fails, check `kubectl -n exercises describe gateway log-output-gateway` and the pod logs. Both backends must respond to their own `GET /` health checks with HTTP 200. Log Output needs its first log entry and a working connection to Ping-pong.
 
 ## GKE Ingress (exercise 3.2)
 
-To reproduce the earlier exercise on a cluster without a Gateway using these Services, complete the [application setup](#deploy-from-the-repository-root) first. These commands render the Services as NodePorts locally and leave the checked-in ClusterIP manifests unchanged. This replaces any standalone Ping-pong LoadBalancer endpoint.
-
-```bash
-for service in ping-pong/manifests/service.yaml log_output/manifests/service.yaml; do
-  kubectl patch --local -f "$service" --type=merge -p '{"spec":{"type":"NodePort"}}' -o yaml |
-    kubectl apply -f -
-done
-kubectl apply -f log_output/manifests/ingress.yml
-kubectl -n exercises get ingress log-output -w
-```
-
-Press `Ctrl+C` when the address appears. Use the Ingress IP for both applications.
-
-```bash
-ip=$(kubectl -n exercises get ingress log-output -o jsonpath='{.status.loadBalancer.ingress[0].ip}')
-curl -fsS "http://$ip/"
-curl -fsS "http://$ip/pingpong" && echo
-curl -fsS "http://$ip/"
-```
+Use the [3.2 code and Ingress instructions](https://github.com/leevipun/devops-with-kubernetes/tree/3.2/log_output) together. The old Ingress forwards `/pingpong` unchanged, while Ping-pong 3.4 increments the counter at `/`.
 
 ## Run on k3d
 
@@ -144,7 +126,7 @@ docker build -t "log-output-writer:$tag" ./log_output/writer
 k3d image import "ping-pong:$tag" "log-output-reader:$tag" "log-output-writer:$tag" -c "$cluster_name"
 ```
 
-Both Deployments, both Services and the shared Ingress specify the `exercises` namespace. Create it before deploying the applications. You can run this step again if the namespace already exists.
+The Deployments and Services specify the `exercises` namespace. Create it before deploying the applications. You can run this step again if the namespace already exists.
 
 ```bash
 kubectl --context "$kube_context" create namespace exercises --dry-run=client -o yaml |
@@ -176,15 +158,14 @@ kubectl set image --local -f log_output/manifests/deployment.yml \
 
 kubectl --context "$kube_context" apply \
   -f ping-pong/manifests/service.yaml \
-  -f log_output/manifests/service.yaml \
-  -f log_output/manifests/ingress.yml
+  -f log_output/manifests/service.yaml
 
 kubectl --context "$kube_context" -n exercises rollout status deployment/ping-pong --timeout=90s
 kubectl --context "$kube_context" -n exercises rollout status deployment/log-output --timeout=90s
-kubectl --context "$kube_context" -n exercises get deployments,pods,services,ingress
+kubectl --context "$kube_context" -n exercises get deployments,pods,services
 ```
 
-Check that both Deployments show `1/1` ready and that the list includes `log-output-svc`, `ping-pong-svc` and the `log-output` Ingress.
+Check that both Deployments show `1/1` ready and that the list includes `log-output-svc` and `ping-pong-svc`.
 
 ## Check the ConfigMap in the browser
 
@@ -211,23 +192,23 @@ kubectl --context "$kube_context" -n exercises rollout restart deployment/log-ou
 kubectl --context "$kube_context" -n exercises rollout status deployment/log-output --timeout=90s
 ```
 
-## Test the counter through the shared Ingress
+## Test the counter on k3d
 
-The Ingress routes `/` to Log Output and `/pingpong` to Ping-pong. Use a cluster where the root path is available for Log Output.
-
-```bash
-kubectl --context "$kube_context" -n kube-system port-forward svc/traefik 8081:80
-```
-
-Keep the port-forward running and use a second terminal. The writer creates its first log entry about five seconds after it starts.
+Keep the Log Output port-forward on port 8080 running, or restart it. In another terminal, forward Ping-pong directly. This tests the application paths without the GKE Gateway.
 
 ```bash
-curl -fsS http://localhost:8081/
-curl -fsS http://localhost:8081/pingpong && echo
-curl -fsS http://localhost:8081/
+kubectl --context k3d-k3s-default -n exercises port-forward svc/ping-pong-svc 8082:80
 ```
 
-Compare the final `Ping / Pongs: N` line in the two Log Output responses. The second count should be one higher, for example `0 → 1`.
+Run these requests in a separate terminal.
+
+```bash
+curl -fsS http://localhost:8080/
+curl -fsS http://localhost:8082/ && echo
+curl -fsS http://localhost:8080/
+```
+
+The second Log Output response should show a count one higher if no other requests incremented it.
 
 ## View container logs
 

@@ -7,7 +7,7 @@ pool.on("error", (error) => console.error(error.message));
 const server = http.createServer(async (req, res) => {
   res.setHeader("Content-Type", "text/plain; charset=utf-8");
   try {
-    if (req.method === "GET" && req.url === "/pingpong") {
+    if (req.method === "GET" && req.url === "/") {
       // Return the previous value while incrementing the row atomically.
       const { rows } = await pool.query(
         "UPDATE counter SET count = count + 1 WHERE id = 1 RETURNING count - 1 AS previous",
@@ -16,7 +16,9 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (req.method === "GET" && req.url === "/pongs") {
-      const { rows } = await pool.query("SELECT count FROM counter WHERE id = 1");
+      const { rows } = await pool.query(
+        "SELECT count FROM counter WHERE id = 1",
+      );
       return res.end(`Ping / Pongs: ${rows[0].count}`);
     }
 

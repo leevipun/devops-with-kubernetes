@@ -12,7 +12,7 @@ spec:
     spec:
       containers:
         - name: ping-pong
-          image: europe-north1-docker.pkg.dev/diesel-post-519321-v7/dwk/ping-pong:3.1
+          image: europe-north1-docker.pkg.dev/diesel-post-519321-v7/dwk/ping-pong:3.4
           env:
             - name: PORT
               value: "3002"

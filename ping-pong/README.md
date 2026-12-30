@@ -1,25 +1,41 @@
 # Ping-pong
 
-- `GET /pingpong` returns `pong N` and increments the PostgreSQL counter in one atomic update. A new database starts at zero.
+When calling the application directly, use these paths.
+
+- `GET /` returns `pong N` and increments the PostgreSQL counter in one atomic update. A new database starts at zero.
 - `GET /pongs` returns `Ping / Pongs: N` without changing the count. Log Output reads it at `http://ping-pong-svc:80/pongs`.
 
 The [StatefulSet and headless Service](manifests/postgres.yaml) run one PostgreSQL 17 replica in `exercises`. The pod mounts the claim `data-ping-pong-db-0` using the cluster's default StorageClass. The [application](manifests/deployment.yml) connects to `ping-pong-db` and retries initialization until it can create the counter table and seed a missing row. Existing counts survive pod replacement. The old in-memory count is not imported.
 
-## GKE Gateway API
+## Exercise 3.4 – Rewrite the public path
 
-The [HTTPRoute](../log_output/manifests/route.yml) sends exactly `/pingpong` to the [ClusterIP Service](manifests/service.yaml) on port 80. The Service forwards requests to port 3002. Ping-pong responds to its own `GET /` health check with HTTP 200 and `OK` without changing the count.
+The public URL stays `/pingpong`. The [HTTPRoute](../log_output/manifests/route.yml) matches that prefix and uses `URLRewrite` with `ReplacePrefixMatch` to replace it with `/` before forwarding the request. The browser keeps the original URL.
 
-The public `/` serves Log Output. It reads `/pongs` over the cluster network, so use `/` to see the count through the Gateway. A public request to `/pongs` goes to Log Output and returns 404.
+```text
+GET /pingpong → Gateway → ping-pong-svc:80 → GET / on port 3002 → pong N
+```
 
-Follow the [shared Gateway setup and counter test](../log_output/README.md#gke-gateway-api). If both apps already run behind the exercise 3.2 Ingress, start at [Enable the Gateway API](../log_output/README.md#enable-the-gateway-api).
+The public root still serves Log Output. Its internal call to `http://ping-pong-svc:80/pongs` bypasses the Gateway and reads the counter without changing it.
 
-## GKE Ingress (exercise 3.2)
+GKE health checks that call Ping-pong at `/` also increment the counter. This can cause gaps between values seen in the browser.
 
-The [earlier Ingress setup](../log_output/README.md#gke-ingress-exercise-32) uses NodePort overrides for both Services. Use it only when these Services are separate from the Gateway.
+### Upgrade an existing Gateway
 
-## Exercise 3.1 – Standalone LoadBalancer
+From the repository root, [connect to the cluster](#connect-to-the-cluster) and [publish the image](#publish-the-image). Then run the following in the same terminal. The existing Gateway, Services, database and Secret can stay in place.
 
-The following steps reproduce the earlier standalone deployment. For a new Gateway installation, follow the steps below through the database and application deployment.
+```bash
+kubectl set image --local -f ping-pong/manifests/deployment.yml "ping-pong=$image" -o yaml |
+  kubectl apply -f -
+kubectl -n exercises rollout status deployment/ping-pong --timeout=120s
+kubectl apply -f log_output/manifests/route.yml
+kubectl -n exercises describe httproute log-output-route
+```
+
+[Check the public routes](../log_output/README.md#test-the-gateway) after GKE reconciles the change. To compare the application's own paths, run `kubectl -n exercises port-forward svc/ping-pong-svc 8082:80` and open [the root](http://localhost:8082/) or [the read-only count](http://localhost:8082/pongs).
+
+## Fresh GKE deployment
+
+For the previous routing examples, use the matching code and manifests from [3.1 (LoadBalancer)](https://github.com/leevipun/devops-with-kubernetes/tree/3.1/ping-pong), [3.2 (Ingress)](https://github.com/leevipun/devops-with-kubernetes/tree/3.2/log_output) or [3.3 (Gateway)](https://github.com/leevipun/devops-with-kubernetes/tree/3.3/log_output).
 
 ### Connect to the cluster
 
@@ -47,7 +63,7 @@ The exercise nodes use AMD64. Set the target platform explicitly when building o
 
 ```bash
 gcloud auth configure-docker europe-north1-docker.pkg.dev
-image="europe-north1-docker.pkg.dev/$project_id/dwk/ping-pong:3.1"
+image="europe-north1-docker.pkg.dev/$project_id/dwk/ping-pong:3.4"
 docker buildx build --platform linux/amd64 -t "$image" --push ./ping-pong
 ```
 
@@ -73,23 +89,7 @@ kubectl set image --local -f ping-pong/manifests/deployment.yml "ping-pong=$imag
 kubectl -n exercises get pods,pvc
 ```
 
-For Gateway API or exercise 3.2, continue with the [Log Output setup](../log_output/README.md#deploy-from-the-repository-root). For exercise 3.1 only, override the Service type locally to expose port 80 directly. Press `Ctrl+C` when `EXTERNAL-IP` shows an address.
-
-```bash
-kubectl patch --local -f ping-pong/manifests/service.yaml --type=merge -p '{"spec":{"type":"LoadBalancer"}}' -o yaml |
-  kubectl apply -f -
-kubectl -n exercises get svc ping-pong-svc -w
-```
-
-### Test the public endpoint
-
-```bash
-ip=$(kubectl -n exercises get svc ping-pong-svc -o jsonpath='{.status.loadBalancer.ingress[0].ip}')
-curl -fsS "http://$ip/pingpong" && echo
-curl -fsS "http://$ip/pongs" && echo
-```
-
-On an empty database, expect `pong 0` followed by `Ping / Pongs: 1`. The shorter path `/ping` returns the generic `OK` response and leaves the counter unchanged. If the first request fails, allow time for PostgreSQL and the load balancer to start.
+Continue with the [Log Output and Gateway setup](../log_output/README.md#deploy-from-the-repository-root) to create the Services and publish both routes.
 
 ## Run on k3d
 
@@ -98,8 +98,8 @@ For both applications, follow the [Log Output setup](../log_output/README.md#run
 ```bash
 kubectl --context k3d-k3s-default create namespace exercises --dry-run=client -o yaml |
   kubectl --context k3d-k3s-default apply -f -
-docker build -t ping-pong:3.1 ./ping-pong
-k3d image import ping-pong:3.1 -c k3s-default
+docker build -t ping-pong:3.4 ./ping-pong
+k3d image import ping-pong:3.4 -c k3s-default
 ```
 
 Create this Secret once for a fresh database. Keep it when reusing the volume. Replacing the Secret alone does not change the password stored in PostgreSQL.
@@ -113,7 +113,7 @@ For local testing, the commands below use the imported image and a ClusterIP Ser
 
 ```bash
 kubectl --context k3d-k3s-default apply -f ping-pong/manifests/postgres.yaml
-kubectl set image --local -f ping-pong/manifests/deployment.yml ping-pong=ping-pong:3.1 -o yaml |
+kubectl set image --local -f ping-pong/manifests/deployment.yml ping-pong=ping-pong:3.4 -o yaml |
   kubectl --context k3d-k3s-default apply -f -
 kubectl --context k3d-k3s-default apply -f ping-pong/manifests/service.yaml
 kubectl --context k3d-k3s-default -n exercises rollout status statefulset/ping-pong-db --timeout=180s
@@ -127,7 +127,7 @@ kubectl --context k3d-k3s-default -n exercises port-forward svc/ping-pong-svc 80
 In another terminal, increment the counter and note the total.
 
 ```bash
-curl -fsS http://localhost:8082/pingpong && echo
+curl -fsS http://localhost:8082/ && echo
 curl -fsS http://localhost:8082/pongs && echo
 ```
 
