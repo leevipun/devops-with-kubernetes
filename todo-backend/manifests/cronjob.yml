@@ -16,6 +16,13 @@ spec:
           containers:
             - name: wikipedia-todo
               image: todo-backend:2.9
+              resources:
+                requests:
+                  cpu: "10m"
+                  memory: "64Mi"
+                limits:
+                  cpu: "100m"
+                  memory: "128Mi"
               command: ["node", "cronjob.js"]
               env:
                 - name: RANDOM_URL
