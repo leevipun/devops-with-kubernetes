@@ -49,10 +49,21 @@ University of Helsinki – DevOps with Kubernetes 2026
 
 - [4.1](https://github.com/leevipun/devops-with-kubernetes/tree/4.1/)
 - [4.2](https://github.com/leevipun/devops-with-kubernetes/tree/4.2/)
+- [4.3](https://github.com/leevipun/devops-with-kubernetes/tree/4.3/)
 
 ## Exercise: 3.12. The project, step 20
 
-![Todo backend logs in Google Cloud Logs Explorer](Screenshot%202026-12-31%20at%2016.05.23.png)
+![Todo backend logs in Google Cloud Logs Explorer](3.12-todo-backend-logs.png)
+
+## Exercise: 4.3. Prometheus query
+
+This cluster runs Prometheus in the `monitoring` namespace. The query returns three pods created by StatefulSets.
+
+```promql
+sum(kube_pod_info{namespace="monitoring", created_by_kind="StatefulSet"})
+```
+
+![Prometheus query showing three StatefulSet pods in the monitoring namespace](4.3-prometheus-statefulset-pods.png)
 
 ## AI Usage:
 
