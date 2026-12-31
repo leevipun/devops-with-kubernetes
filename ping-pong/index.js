@@ -7,6 +7,18 @@ pool.on("error", (error) => console.error(error.message));
 const server = http.createServer(async (req, res) => {
   res.setHeader("Content-Type", "text/plain; charset=utf-8");
   try {
+    if (req.method === "GET" && req.url === "/healthz") {
+      try {
+        await pool.query("SELECT 1");
+        res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8" });
+        return res.end("Ok");
+      } catch (error) {
+        console.error("Health check failed:", error.message);
+        res.writeHead(503);
+        return res.end("Database unavailable");
+      }
+    }
+
     if (req.method === "GET" && req.url === "/") {
       // Return the previous value while incrementing the row atomically.
       const { rows } = await pool.query(

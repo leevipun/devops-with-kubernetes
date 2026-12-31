@@ -12,7 +12,15 @@ spec:
     spec:
       containers:
         - name: ping-pong
-          image: europe-north1-docker.pkg.dev/diesel-post-519321-v7/dwk/ping-pong:3.4
+          image: ping-pong:4.1
+          imagePullPolicy: Never
+          readinessProbe:
+            initialDelaySeconds: 20
+            periodSeconds: 5
+            httpGet:
+              path: /healthz
+              port: 3002
+
           env:
             - name: PORT
               value: "3002"
