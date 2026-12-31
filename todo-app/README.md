@@ -4,6 +4,74 @@ A Node.js server serves the page at `/` and a random JPEG from [Lorem Picsum](ht
 
 The page loads tasks with `GET /todos`. The form accepts up to 140 characters and submits a JSON request to `POST /todos`. After a successful submission, the page fetches the updated list from [Todo Backend](../todo-backend/README.md).
 
+## Deploy to GKE with Kustomize (exercise 3.5)
+
+Run the commands from the **repository root**. The [root Kustomization](../kustomization.yaml) deploys the frontend, backend, PostgreSQL, hourly Wikipedia job and [Ingress](manifests/ingress.yml) in `project`. It sets the frontend and backend image tags to `3.5`. The CronJob uses the same image as the backend.
+
+| Public path | NodePort Service | Container port |
+| --- | --- | --- |
+| `/` and `/image` | `todo-app-svc:2345` | 1414 |
+| `/todos` | `todo-backend-svc:80` | 3000 |
+
+### Connect and publish the images
+
+This example uses an existing GKE cluster with AMD64 nodes and a Docker repository named `dwk`. Check the active Google Cloud project and Kubernetes context before deploying. If you use another project or repository, update both `images[].newName` entries in the Kustomization to match the registry below.
+
+```bash
+project_id=$(gcloud config get-value project)
+gcloud container clusters get-credentials dwk-cluster --zone=europe-north1-b --project="$project_id"
+kubectl config current-context
+kubectl get nodes -L kubernetes.io/arch
+```
+
+```bash
+registry="europe-north1-docker.pkg.dev/$project_id/dwk"
+gcloud auth configure-docker europe-north1-docker.pkg.dev
+docker buildx build --platform linux/amd64 -t "$registry/todo-app:3.5" --push ./todo-app
+docker buildx build --platform linux/amd64 -t "$registry/todo-backend:3.5" --push ./todo-backend
+```
+
+### Prepare the namespace and database password
+
+Kustomize assigns the namespace to the resources. Create the namespace before applying them.
+
+```bash
+kubectl create namespace project --dry-run=client -o yaml | kubectl apply -f -
+```
+
+Create the Secret once for a fresh database. If you already have a PostgreSQL volume, keep its original Secret. Changing the Secret alone does not reset the stored password.
+
+```bash
+openssl rand -hex 24 | tr -d '\n' |
+  kubectl -n project create secret generic todo-db --from-file=password=/dev/stdin
+```
+
+### Deploy and verify
+
+Preview the resolved images. Expect `todo-app:3.5` once and `todo-backend:3.5` twice, all from your registry, plus `postgres:17-alpine`.
+
+```bash
+kubectl kustomize . | grep 'image:'
+kubectl apply -k .
+kubectl -n project rollout status statefulset/todo-db --timeout=180s
+kubectl -n project rollout status deployment/todo-backend --timeout=180s
+kubectl -n project rollout status deployment/todo-app --timeout=180s
+kubectl -n project get pods,svc,pvc,cronjob
+kubectl -n project get ingress todo-app -w
+```
+
+Both `todo-pv-claim` (image cache) and `data-todo-db-0` (tasks) should show `Bound`. The default StorageClass provisions their disks. The Kustomization excludes the old node-specific PersistentVolume.
+
+Press `Ctrl+C` when the Ingress shows an address. The load balancer may need a few more minutes to start serving traffic.
+
+```bash
+ip=$(kubectl -n project get ingress todo-app -o jsonpath='{.status.loadBalancer.ingress[0].ip}')
+echo "http://$ip/"
+curl -fsS "http://$ip/todos"
+```
+
+Open the printed URL, add a task with **Lähetä**, then repeat the curl command. The new task should appear in the JSON array and remain on the page after a refresh. If a route fails, check `kubectl -n project describe ingress todo-app` and the [backend health checks](../todo-backend/README.md#check-the-backend-on-gke).
+
 ## Configuration
 
 The [frontend Deployment](manifests/deployment.yml) reads these environment variables from [todo-app-config](manifests/configmap.yml) in the `project` namespace.
@@ -53,9 +121,9 @@ Open [http://localhost:1414/](http://localhost:1414/).
 
 Run these commands from the repository root with Docker running. If the cluster does not exist yet, run `k3d cluster create k3s-default`.
 
-Both Deployments, the Services, the Ingress and the [PersistentVolumeClaim](manifests/persistentvolumeclaim.yml) specify the `project` namespace. The [PersistentVolume](manifests/persistentvolume.yml) is cluster-scoped. It uses `/tmp/kube` on `k3d-k3s-default-server-0`, which Todo App mounts at `/data` for the image cache. Todo Backend stores tasks in a separate [PostgreSQL StatefulSet](../todo-backend/manifests/postgres.yaml) with one replica and its own 1 GiB claim. A new database starts empty. Tasks held in memory by the previous version are lost when that backend stops.
+The frontend mounts its [cache claim](manifests/persistentvolumeclaim.yml) at `/data`. The [PostgreSQL StatefulSet](../todo-backend/manifests/postgres.yaml) uses a separate claim for tasks. Both use the cluster's default StorageClass on a fresh install.
 
-Create the namespace and cache directory before deploying. You can repeat these steps on an existing cluster.
+Create the namespace before deploying.
 
 ```bash
 cluster_name=k3s-default
@@ -63,7 +131,6 @@ kube_context=k3d-k3s-default
 
 kubectl --context "$kube_context" create namespace project --dry-run=client -o yaml |
   kubectl --context "$kube_context" apply -f -
-docker exec k3d-k3s-default-server-0 mkdir -p /tmp/kube
 ```
 
 Create the database Secret once, before the first deployment. Reuse it for the lifetime of the database volume. Replacing the Secret alone does not change the password in PostgreSQL.
@@ -85,7 +152,6 @@ kubectl --context "$kube_context" apply \
   -f todo-app/manifests/configmap.yml \
   -f todo-backend/manifests/configmap.yml \
   -f todo-backend/manifests/postgres.yaml \
-  -f todo-app/manifests/persistentvolume.yml \
   -f todo-app/manifests/persistentvolumeclaim.yml \
   -f todo-app/manifests/service.yaml \
   -f todo-backend/manifests/service.yml
@@ -104,10 +170,9 @@ kubectl set image --local -f todo-backend/manifests/cronjob.yml "wikipedia-todo=
 kubectl --context "$kube_context" -n project rollout status deployment/todo-app --timeout=90s
 kubectl --context "$kube_context" -n project rollout status deployment/todo-backend --timeout=90s
 kubectl --context "$kube_context" -n project get deployments,statefulsets,pods,services,ingress,pvc,configmaps
-kubectl --context "$kube_context" get pv todo-pv-claim
 ```
 
-The database claim `data-todo-db-0` should show `Bound`. The backend retries setup every three seconds until PostgreSQL accepts connections. Both Deployments should show `1/1` ready. The volume should show `Bound` with `project/todo-pv-claim` in the `CLAIM` column. If you see `default/todo-pv-claim`, the old claim still holds the volume.
+Both claims should show `Bound` and both Deployments should show `1/1` ready. The backend retries setup every three seconds until PostgreSQL accepts connections.
 
 The [Wikipedia CronJob](../todo-backend/README.md#hourly-wikipedia-todo) adds a reading task at the start of each hour.
 

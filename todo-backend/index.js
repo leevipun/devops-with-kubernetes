@@ -14,6 +14,9 @@ function sendJson(res, status, value) {
 }
 
 async function handleRequest(req, res) {
+  if (req.url === "/") {
+    return res.end("OK");
+  }
   if (req.url.split("?", 1)[0] !== "/todos") {
     return sendJson(res, 404, { error: "Not found" });
   }

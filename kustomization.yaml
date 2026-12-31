@@ -1,0 +1,24 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: project
+
+resources:
+  - todo-app/manifests/configmap.yml
+  - todo-app/manifests/persistentvolumeclaim.yml
+  - todo-app/manifests/deployment.yml
+  - todo-app/manifests/service.yaml
+  - todo-app/manifests/ingress.yml
+
+  - todo-backend/manifests/configmap.yml
+  - todo-backend/manifests/postgres.yaml
+  - todo-backend/manifests/deployment.yml
+  - todo-backend/manifests/service.yml
+  - todo-backend/manifests/cronjob.yml
+images:
+  - name: todo-app
+    newName: europe-north1-docker.pkg.dev/diesel-post-519321-v7/dwk/todo-app
+    newTag: "3.5"
+  - name: todo-backend
+    newName: europe-north1-docker.pkg.dev/diesel-post-519321-v7/dwk/todo-backend
+    newTag: "3.5"

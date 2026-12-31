@@ -4,10 +4,32 @@ Todo Backend is a Node.js HTTP service that stores tasks in PostgreSQL 17. The [
 
 | Request | Result |
 | --- | --- |
+| `GET /` | `200 OK` with the body `OK` when called directly on the backend. |
 | `GET /todos` | `200 OK` with a JSON array of tasks. An empty database returns `[]`. |
 | `POST /todos` | Accepts a JSON object with a `text` field. Returns `201 Created` with the task's generated `id` and `text`. |
 
 Task text is trimmed and must contain 1 to 140 characters. Invalid JSON or text returns `400 Bad Request`.
+
+## Check the backend on GKE
+
+Follow the [exercise 3.5 deployment guide](../todo-app/README.md#deploy-to-gke-with-kustomize-exercise-35) from the repository root. The [Kustomization](../kustomization.yaml) sets both the Deployment and Wikipedia CronJob to `todo-backend:3.5` in Artifact Registry. The Deployment runs `node index.js` and the job runs `node cronjob.js`.
+
+The Ingress sends public `/` requests to the frontend and `/todos` requests to the backend. GKE checks the backend's own `/` directly. To test that response separately, confirm the GKE context and forward the [backend Service](manifests/service.yml) to a local port.
+
+```bash
+kubectl config current-context
+kubectl -n project port-forward svc/todo-backend-svc 3000:80
+```
+
+In another terminal, check the HTTP status and query the database through the API.
+
+```bash
+curl -i http://localhost:3000/
+curl -fsS http://localhost:3000/todos
+kubectl -n project logs deployment/todo-backend --tail=20
+```
+
+Expect HTTP 200 and `OK` from the first request and a JSON array from the second. Stop port forwarding with `Ctrl+C`. The remaining Kubernetes examples on this page target local k3d.
 
 ## Configuration
 
