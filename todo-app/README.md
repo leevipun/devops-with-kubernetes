@@ -4,6 +4,8 @@ A Node.js server serves the page at `/` and a random JPEG from [Lorem Picsum](ht
 
 The page loads tasks with `GET /todos`. The form accepts up to 140 characters and submits a JSON request to `POST /todos`. After a successful submission, the page fetches the updated list from [Todo Backend](../todo-backend/README.md).
 
+Check a task to mark it done or uncheck it to reopen it. The page saves the change through `PUT /todos/:id` and restores the previous state if the update fails.
+
 ## Deploy to GKE with GitHub Actions
 
 The [deployment workflow](../.github/workflows/main.yml) runs on every branch push. It builds both Docker images, tags them with the commit SHA and pushes them to Artifact Registry. Kustomize sets the images and namespace in the runner's copy of the [root Kustomization](../kustomization.yaml). The workflow then runs `kubectl apply -k .` and waits for both Deployments.

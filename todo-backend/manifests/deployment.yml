@@ -12,7 +12,7 @@ spec:
     spec:
       containers:
         - name: todo-backend
-          image: todo-backend:4.2
+          image: todo-backend:4.5
           readinessProbe:
             httpGet:
               path: /healthz

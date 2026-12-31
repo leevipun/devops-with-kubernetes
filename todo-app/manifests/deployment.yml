@@ -21,7 +21,7 @@ spec:
             claimName: todo-pv-claim
       containers:
         - name: todo-app
-          image: todo-app:4.2.1
+          image: todo-app:4.5
           readinessProbe:
             httpGet:
               path: /

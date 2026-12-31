@@ -44,19 +44,21 @@ async function handleRequest(req, res) {
   if (req.url === "/") {
     return res.end("OK");
   }
-  if (req.url.split("?", 1)[0] !== "/todos") {
+  const path = req.url.split("?", 1)[0];
+  const todoId = path.match(/^\/todos\/([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})$/i)?.[1];
+  if (path !== "/todos" && !todoId) {
     return sendJson(res, 404, { error: "Not found" });
   }
 
-  if (req.method === "GET") {
+  if (!todoId && req.method === "GET") {
     const { rows } = await pool.query(
-      "SELECT id, text FROM todos ORDER BY position",
+      "SELECT id, text, done FROM todos ORDER BY position",
     );
     return sendJson(res, 200, rows);
   }
 
-  if (req.method !== "POST") {
-    res.setHeader("Allow", "GET, POST");
+  if (req.method !== (todoId ? "PUT" : "POST")) {
+    res.setHeader("Allow", todoId ? "PUT" : "GET, POST");
     return sendJson(res, 405, { error: "Method not allowed" });
   }
 
@@ -76,6 +78,19 @@ async function handleRequest(req, res) {
   } catch {
     return sendJson(res, 400, { error: "Expected a JSON body" });
   }
+
+  if (todoId) {
+    if (typeof input?.done !== "boolean") {
+      return sendJson(res, 400, { error: "done must be a boolean" });
+    }
+    const { rows } = await pool.query(
+      "UPDATE todos SET done = $1 WHERE id = $2 RETURNING id, text, done",
+      [input.done, todoId],
+    );
+    if (!rows.length) return sendJson(res, 404, { error: "Todo not found" });
+    return sendJson(res, 200, rows[0]);
+  }
+
   console.log("INFO: New todo received:", input?.text);
   const text = typeof input?.text === "string" ? input.text.trim() : "";
   if (!text) {
@@ -93,7 +108,7 @@ async function handleRequest(req, res) {
   }
 
   const { rows } = await pool.query(
-    "INSERT INTO todos (id, text) VALUES ($1, $2) RETURNING id, text",
+    "INSERT INTO todos (id, text) VALUES ($1, $2) RETURNING id, text, done",
     [randomUUID(), text],
   );
   console.log(`INFO: Todo ${text} saved successfully`);
@@ -114,7 +129,8 @@ async function start() {
         id uuid PRIMARY KEY,
         text text NOT NULL,
         position bigint GENERATED ALWAYS AS IDENTITY
-      )
+      );
+      ALTER TABLE todos ADD COLUMN IF NOT EXISTS done boolean NOT NULL DEFAULT false
     `);
   } catch (error) {
     console.error("Database initialization failed:", error.message);

@@ -19,6 +19,21 @@
 
       #failure h1 { margin: 0 0 0.75rem; }
       #failure p { margin: 0; }
+      #todo-list { list-style: none; padding: 0; }
+      #todo-list label {
+        display: flex;
+        align-items: baseline;
+        gap: 0.5rem;
+        padding: 0.5rem 0;
+        cursor: pointer;
+        overflow-wrap: anywhere;
+      }
+      #todo-list input { accent-color: #187044; }
+      #todo-list input:checked + span {
+        color: #5d6862;
+        text-decoration: line-through;
+      }
+
       #break-app {
         padding: 0.5rem 1rem;
         border: 0;
@@ -118,17 +133,45 @@
         }
       });
 
+      function createTodoItem(todo) {
+        const item = document.createElement("li");
+        const label = document.createElement("label");
+        const checkbox = document.createElement("input");
+        const text = document.createElement("span");
+        checkbox.type = "checkbox";
+        checkbox.checked = todo.done;
+        text.textContent = todo.text;
+        label.append(checkbox, text);
+        item.append(label);
+
+        checkbox.addEventListener("change", async () => {
+          checkbox.disabled = true;
+          status.textContent = "";
+          try {
+            const response = await fetch(`/todos/${todo.id}`, {
+              method: "PUT",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ done: checkbox.checked }),
+            });
+            if (!response.ok) throw new Error("Todo update failed");
+            todo.done = (await response.json()).done;
+          } catch {
+            checkbox.checked = todo.done;
+            status.textContent = "Tehtävän tilaa ei voitu tallentaa.";
+          } finally {
+            checkbox.disabled = false;
+          }
+        });
+        return item;
+      }
+
       async function loadTodos() {
         try {
           const response = await fetch("/todos", { cache: "no-store" });
           if (!response.ok) throw new Error("Todo list request failed");
 
           const todos = await response.json();
-          const items = todos.map((todo) => {
-            const item = document.createElement("li");
-            item.textContent = todo.text;
-            return item;
-          });
+          const items = todos.map(createTodoItem);
           list.replaceChildren(...items);
           status.textContent = items.length ? "" : "Ei vielä tehtäviä.";
         } catch {

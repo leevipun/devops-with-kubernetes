@@ -6,7 +6,8 @@ Todo Backend is a Node.js HTTP service that stores tasks in PostgreSQL 17. The [
 | --- | --- |
 | `GET /` | `200 OK` with the body `OK` when called directly on the backend. |
 | `GET /todos` | `200 OK` with a JSON array of tasks. An empty database returns `[]`. |
-| `POST /todos` | Accepts a JSON object with a `text` field. Returns `201 Created` with the task's generated `id` and `text`. |
+| `POST /todos` | Accepts a JSON object with a `text` field. Returns `201 Created` with the task's generated `id`, `text` and `done: false`. |
+| `PUT /todos/:id` | Send `{"done":true}` to complete a task or `{"done":false}` to reopen it. Returns the updated task or `404` if it does not exist. |
 
 Task text is trimmed and must contain 1 to 140 characters. Invalid JSON or text returns `400 Bad Request`.
 
