@@ -1,0 +1,61 @@
+name: Deploy to GKE
+
+on:
+  push:
+    branches:
+      - main
+
+env:
+  PROJECT_ID: ${{ secrets.GKE_PROJECT }}
+  GKE_CLUSTER: ${{ secrets.GKE_CLUSTER }}
+  GKE_ZONE: ${{ secrets.GKE_ZONE }}
+  REGISTRY: ${{ secrets.GKE_REGISTRY }}
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: "${{ secrets.WORKLOAD_IDENTITY_PROVIDER }}"
+          service_account: "${{ secrets.SERVICE_ACCOUNT }}"
+      - name: Set up Google Cloud CLI
+        uses: google-github-actions/setup-gcloud@v3
+
+      - name: Configure Docker
+        run: gcloud auth configure-docker europe-north1-docker.pkg.dev --quiet
+
+      - name: Get GKE credentials
+        uses: google-github-actions/get-gke-credentials@v3
+        with:
+          cluster_name: ${{ env.GKE_CLUSTER }}
+          location: ${{ env.GKE_ZONE }}
+          project_id: ${{ env.PROJECT_ID }}
+      - name: Build and push frontend
+        run: |
+          docker build -t $REGISTRY/todo-app:$GITHUB_SHA ./todo-app
+          docker push $REGISTRY/todo-app:$GITHUB_SHA
+      - name: Build and push backend
+        run: |
+          docker build -t $REGISTRY/todo-backend:$GITHUB_SHA ./todo-backend
+          docker push $REGISTRY/todo-backend:$GITHUB_SHA
+
+      - name: Set up Kustomize
+        uses: imranismail/setup-kustomize@v2
+      - name: Update images
+        run: |
+          kustomize edit set image todo-app=$REGISTRY/todo-app:$GITHUB_SHA
+          kustomize edit set image todo-backend=$REGISTRY/todo-backend:$GITHUB_SHA
+      - name: Deploy to GKE
+        run: |
+          kubectl apply -k .
+          kubectl rollout status deployment/todo-app -n project
+          kubectl rollout status deployment/todo-backend -n project
