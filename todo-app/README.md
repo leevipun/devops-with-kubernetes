@@ -4,77 +4,74 @@ A Node.js server serves the page at `/` and a random JPEG from [Lorem Picsum](ht
 
 The page loads tasks with `GET /todos`. The form accepts up to 140 characters and submits a JSON request to `POST /todos`. After a successful submission, the page fetches the updated list from [Todo Backend](../todo-backend/README.md).
 
-## Deploy to GKE with Kustomize (exercise 3.5)
+## Deploy to GKE with GitHub Actions
 
-Run the commands from the **repository root**. The [root Kustomization](../kustomization.yaml) deploys the frontend, backend, PostgreSQL, hourly Wikipedia job and [Ingress](manifests/ingress.yml) in `project`. It sets the frontend and backend image tags to `3.5`. The CronJob uses the same image as the backend.
+The [deployment workflow](../.github/workflows/main.yml) runs on every branch push. It builds both Docker images, tags them with the commit SHA and pushes them to Artifact Registry. Kustomize sets the images and namespace in the runner's copy of the [root Kustomization](../kustomization.yaml). The workflow then runs `kubectl apply -k .` and waits for both Deployments.
+
+### Configure automatic deployment (exercise 3.6)
+
+Set these repository secrets under **Settings → Secrets and variables → Actions**.
+
+| Secret | Value |
+| --- | --- |
+| `GKE_PROJECT` | Google Cloud project ID |
+| `GKE_CLUSTER` | Cluster name |
+| `GKE_ZONE` | Cluster zone |
+| `GKE_REGISTRY` | Full Artifact Registry repository path without the image name or trailing slash |
+| `WORKLOAD_IDENTITY_PROVIDER` | Full resource name of the Workload Identity Federation provider |
+| `SERVICE_ACCOUNT` | Google Cloud service account email |
+
+The workflow configures Docker for `europe-north1-docker.pkg.dev`. Use the same host in `GKE_REGISTRY`. The provider must accept the repository's deployment branches. The service account needs permission to push images, connect to GKE, create namespaces, read and create database Secrets, and deploy the resources in each namespace.
+
+The [frontend Deployment](manifests/deployment.yml) uses `Recreate` because its image cache uses a `ReadWriteOnce` volume. The old pod stops before the new one starts, so the page may briefly be unavailable during updates.
+
+For the original manual deployment, see the [exercise 3.5 guide](https://github.com/leevipun/devops-with-kubernetes/blob/3.5/todo-app/README.md).
+
+### Test separate branch environments (exercise 3.7)
+
+`main` deploys to `project`. Every other branch uses its own name as the namespace. Choose a valid, unused Kubernetes namespace name. Reserve `project` for `main` to avoid overwriting it.
+
+For example, push a new branch from the repository root.
+
+```bash
+git switch -c testing
+git push -u origin testing
+```
+
+After the **Deploy to GKE** run finishes, check both environments on the GKE context.
+
+```bash
+kubectl config current-context
+for ns in project testing; do
+  kubectl -n "$ns" get pods,svc,pvc,cronjob,ingress
+done
+```
+
+Each namespace has its own [Ingress](manifests/ingress.yml), image cache (`todo-pv-claim`) and database disk (`data-todo-db-0`). Both claims should show `Bound`.
 
 | Public path | NodePort Service | Container port |
 | --- | --- | --- |
 | `/` and `/image` | `todo-app-svc:2345` | 1414 |
 | `/todos` | `todo-backend-svc:80` | 3000 |
 
-### Connect and publish the images
-
-This example uses an existing GKE cluster with AMD64 nodes and a Docker repository named `dwk`. Check the active Google Cloud project and Kubernetes context before deploying. If you use another project or repository, update both `images[].newName` entries in the Kustomization to match the registry below.
+The load balancer can take a few minutes to serve traffic after the IP appears. Check both routes over HTTP.
 
 ```bash
-project_id=$(gcloud config get-value project)
-gcloud container clusters get-credentials dwk-cluster --zone=europe-north1-b --project="$project_id"
-kubectl config current-context
-kubectl get nodes -L kubernetes.io/arch
+for ns in project testing; do
+  ip=$(kubectl -n "$ns" get ingress todo-app -o jsonpath='{.status.loadBalancer.ingress[0].ip}')
+  echo "$ns  http://$ip/"
+  curl -fsS -o /dev/null -w 'Frontend HTTP %{http_code}\n' "http://$ip/"
+  curl -fsS -o /dev/null -w 'Backend HTTP %{http_code}\n' "http://$ip/todos"
+done
 ```
 
-```bash
-registry="europe-north1-docker.pkg.dev/$project_id/dwk"
-gcloud auth configure-docker europe-north1-docker.pkg.dev
-docker buildx build --platform linux/amd64 -t "$registry/todo-app:3.5" --push ./todo-app
-docker buildx build --platform linux/amd64 -t "$registry/todo-backend:3.5" --push ./todo-backend
-```
+Expect HTTP 200 on both routes. Open the `testing` URL, add a uniquely named task with **Lähetä** and refresh both pages. The task should appear only in `testing`. If a route fails, check `kubectl -n testing describe ingress todo-app` and the [backend health checks](../todo-backend/README.md#check-the-backend-on-gke).
 
-### Prepare the namespace and database password
-
-Kustomize assigns the namespace to the resources. Create the namespace before applying them.
-
-```bash
-kubectl create namespace project --dry-run=client -o yaml | kubectl apply -f -
-```
-
-Create the Secret once for a fresh database. If you already have a PostgreSQL volume, keep its original Secret. Changing the Secret alone does not reset the stored password.
-
-```bash
-openssl rand -hex 24 | tr -d '\n' |
-  kubectl -n project create secret generic todo-db --from-file=password=/dev/stdin
-```
-
-### Deploy and verify
-
-Preview the resolved images. Expect `todo-app:3.5` once and `todo-backend:3.5` twice, all from your registry, plus `postgres:17-alpine`.
-
-```bash
-kubectl kustomize . | grep 'image:'
-kubectl apply -k .
-kubectl -n project rollout status statefulset/todo-db --timeout=180s
-kubectl -n project rollout status deployment/todo-backend --timeout=180s
-kubectl -n project rollout status deployment/todo-app --timeout=180s
-kubectl -n project get pods,svc,pvc,cronjob
-kubectl -n project get ingress todo-app -w
-```
-
-Both `todo-pv-claim` (image cache) and `data-todo-db-0` (tasks) should show `Bound`. The default StorageClass provisions their disks. The Kustomization excludes the old node-specific PersistentVolume.
-
-Press `Ctrl+C` when the Ingress shows an address. The load balancer may need a few more minutes to start serving traffic.
-
-```bash
-ip=$(kubectl -n project get ingress todo-app -o jsonpath='{.status.loadBalancer.ingress[0].ip}')
-echo "http://$ip/"
-curl -fsS "http://$ip/todos"
-```
-
-Open the printed URL, add a task with **Lähetä**, then repeat the curl command. The new task should appear in the JSON array and remain on the page after a refresh. If a route fails, check `kubectl -n project describe ingress todo-app` and the [backend health checks](../todo-backend/README.md#check-the-backend-on-gke).
+Deleting a Git branch leaves its Kubernetes resources running. Review unused environments to avoid ongoing load balancer and disk charges.
 
 ## Configuration
 
-The [frontend Deployment](manifests/deployment.yml) reads these environment variables from [todo-app-config](manifests/configmap.yml) in the `project` namespace.
+The [frontend Deployment](manifests/deployment.yml) reads these environment variables from [todo-app-config](manifests/configmap.yml) in the same namespace.
 
 | Variable | Configured value | Purpose |
 | --- | --- | --- |

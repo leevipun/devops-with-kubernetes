@@ -1,6 +1,6 @@
 # Todo Backend
 
-Todo Backend is a Node.js HTTP service that stores tasks in PostgreSQL 17. The [StatefulSet](manifests/postgres.yaml) runs one replica in `project`. The headless Service `todo-db` provides the database hostname. The claim `data-todo-db-0` uses the default StorageClass and retains tasks across pod replacements.
+Todo Backend is a Node.js HTTP service that stores tasks in PostgreSQL 17. The [StatefulSet](manifests/postgres.yaml) runs one replica per environment. The headless Service `todo-db` provides the database hostname. The claim `data-todo-db-0` uses the default StorageClass and retains tasks across pod replacements.
 
 | Request | Result |
 | --- | --- |
@@ -12,13 +12,26 @@ Task text is trimmed and must contain 1 to 140 characters. Invalid JSON or text 
 
 ## Check the backend on GKE
 
-Follow the [exercise 3.5 deployment guide](../todo-app/README.md#deploy-to-gke-with-kustomize-exercise-35) from the repository root. The [Kustomization](../kustomization.yaml) sets both the Deployment and Wikipedia CronJob to `todo-backend:3.5` in Artifact Registry. The Deployment runs `node index.js` and the job runs `node cronjob.js`.
+Follow the [GitHub Actions deployment guide](../todo-app/README.md#deploy-to-gke-with-github-actions). Kustomize uses the same commit-tagged backend image for the Deployment and the Wikipedia CronJob. Each job sends requests to `todo-backend-svc` in its own namespace.
+
+The workflow creates a `todo-db` Secret with a random password from OpenSSL on the first deployment to a namespace. Later deployments reuse it. Keep the Secret with its database volume. Generating a new password will not change the password stored in an existing PostgreSQL database.
+
+Check the test environment after pushing `testing`. Substitute `project` to inspect `main`.
+
+```bash
+kubectl -n testing get secret todo-db -o name
+kubectl -n testing get statefulset todo-db
+kubectl -n testing get pvc data-todo-db-0
+kubectl -n testing get cronjob wikipedia-todo
+```
+
+Expect `secret/todo-db`, one ready database replica and a `Bound` claim. To check that tasks stay separate, follow the [branch isolation test](../todo-app/README.md#test-separate-branch-environments-exercise-37).
 
 The Ingress sends public `/` requests to the frontend and `/todos` requests to the backend. GKE checks the backend's own `/` directly. To test that response separately, confirm the GKE context and forward the [backend Service](manifests/service.yml) to a local port.
 
 ```bash
 kubectl config current-context
-kubectl -n project port-forward svc/todo-backend-svc 3000:80
+kubectl -n testing port-forward svc/todo-backend-svc 3000:80
 ```
 
 In another terminal, check the HTTP status and query the database through the API.
@@ -26,14 +39,14 @@ In another terminal, check the HTTP status and query the database through the AP
 ```bash
 curl -i http://localhost:3000/
 curl -fsS http://localhost:3000/todos
-kubectl -n project logs deployment/todo-backend --tail=20
+kubectl -n testing logs deployment/todo-backend --tail=20
 ```
 
 Expect HTTP 200 and `OK` from the first request and a JSON array from the second. Stop port forwarding with `Ctrl+C`. The remaining Kubernetes examples on this page target local k3d.
 
 ## Configuration
 
-The [Deployment](manifests/deployment.yml) reads its settings from [todo-backend-config](manifests/configmap.yml) in the `project` namespace.
+The [Deployment](manifests/deployment.yml) reads its settings from [todo-backend-config](manifests/configmap.yml) in the same namespace.
 
 | Variable | Configured value | Purpose |
 | --- | --- | --- |
@@ -142,7 +155,7 @@ Repeat the GET request after the backend reconnects. The same task ID and text s
 
 ## Hourly Wikipedia todo
 
-The [wikipedia-todo CronJob](manifests/cronjob.yml) runs at the start of every hour in `project`. It reads the `Location` header from Wikipedia's `Special:Random` redirect and sends `Read <URL>` to `POST http://todo-backend-svc/todos`. If the URL makes the task longer than `MAX_TODO_LENGTH`, the job tries another article. The Deployment runs `node index.js` and the CronJob runs [`node cronjob.js`](cronjob.js) from the same backend image. The job needs no database credentials.
+The [wikipedia-todo CronJob](manifests/cronjob.yml) runs at the start of every hour in each deployed namespace. It reads the `Location` header from Wikipedia's `Special:Random` redirect and sends `Read <URL>` to `POST http://todo-backend-svc/todos`. If the URL makes the task longer than `MAX_TODO_LENGTH`, the job tries another article. The Deployment runs `node index.js` and the CronJob runs [`node cronjob.js`](cronjob.js) from the same backend image. The job needs no database credentials.
 
 For an existing installation, run the following from the repository root. Skip this step if you used the full Todo App setup, which deploys both workloads with the same timestamped tag.
 
