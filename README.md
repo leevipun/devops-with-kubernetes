@@ -45,6 +45,11 @@ University of Helsinki – DevOps with Kubernetes 2026
 - [3.11](https://github.com/leevipun/devops-with-kubernetes/tree/3.11/)
 - [3.12](https://github.com/leevipun/devops-with-kubernetes/tree/3.12/)
 
+## Chapter 5 - GitOps and friends
+
+- [4.1](https://github.com/leevipun/devops-with-kubernetes/tree/4.1/)
+- [4.2](https://github.com/leevipun/devops-with-kubernetes/tree/4.2/)
+
 ## Exercise: 3.12. The project, step 20
 
 ![Todo backend logs in Google Cloud Logs Explorer](Screenshot%202026-12-31%20at%2016.05.23.png)

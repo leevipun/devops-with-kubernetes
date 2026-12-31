@@ -2,6 +2,8 @@ const { randomUUID } = require("node:crypto");
 const http = require("node:http");
 const { Pool } = require("pg");
 
+let isHealthy = true;
+
 const port = Number(process.env.PORT);
 const maxTodoLength = Number(process.env.MAX_TODO_LENGTH);
 const maxBodyBytes = Number(process.env.MAX_BODY_BYTES);
@@ -14,6 +16,31 @@ function sendJson(res, status, value) {
 }
 
 async function handleRequest(req, res) {
+  if (req.method == "POST" && req.url == "/break") {
+    if (isHealthy) {
+      isHealthy = false;
+      return sendJson(res, 500, { status: "unhealthy" });
+    } else {
+      isHealthy = true;
+      return sendJson(res, 200, { status: "healthy" });
+    }
+  }
+
+  if (req.method === "GET" && req.url === "/livez") {
+    return sendJson(res, isHealthy ? 200 : 500, {
+      status: isHealthy ? "healthy" : "unhealthy",
+    });
+  }
+
+  if (req.method === "GET" && req.url === "/healthz") {
+    if (!isHealthy) {
+      return sendJson(res, 500, { status: "unhealthy" });
+    }
+
+    await pool.query("SELECT 1");
+    return sendJson(res, 200, { status: "healthy" });
+  }
+
   if (req.url === "/") {
     return res.end("OK");
   }

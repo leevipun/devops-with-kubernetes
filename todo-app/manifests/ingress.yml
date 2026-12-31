@@ -7,6 +7,20 @@ spec:
   rules:
     - http:
         paths:
+          - path: /healthz
+            pathType: Exact
+            backend:
+              service:
+                name: todo-backend-svc
+                port:
+                  number: 80
+          - path: /break
+            pathType: Prefix
+            backend:
+              service:
+                name: todo-backend-svc
+                port:
+                  number: 80
           - path: /todos
             pathType: Prefix
             backend:

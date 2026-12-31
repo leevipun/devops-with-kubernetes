@@ -4,8 +4,36 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Todo App</title>
+    <style>
+      #failure {
+        max-width: 40rem;
+        margin: 3rem auto;
+        padding: 2rem 1rem;
+        border: 1px solid #f5baba;
+        border-radius: 0.75rem;
+        background: #ffe6e6;
+        color: #a61919;
+        text-align: center;
+        font: 1.125rem/1.5 system-ui, sans-serif;
+      }
+
+      #failure h1 { margin: 0 0 0.75rem; }
+      #failure p { margin: 0; }
+      #break-app {
+        padding: 0.5rem 1rem;
+        border: 0;
+        border-radius: 0.25rem;
+        background: #c62828;
+        color: white;
+        cursor: pointer;
+      }
+    </style>
   </head>
   <body>
+    <section id="failure" role="alert" lang="en" hidden>
+      <h1>System Failure</h1>
+      <p>The Todo App is currently unhealthy. Please wait for recovery.</p>
+    </section>
     <main>
       <h1>Todo App</h1>
       <img
@@ -30,6 +58,9 @@
       <h2>Tehtävät</h2>
       <p id="todo-status" role="status">Ladataan tehtäviä…</p>
       <ul id="todo-list"></ul>
+
+      <button type="button" id="break-app">Riko sovellus</button>
+      <p id="break-status" role="status"></p>
     </main>
     <script>
       const form = document.querySelector("#todo-form");
@@ -37,6 +68,55 @@
       const submit = form.querySelector("button");
       const list = document.querySelector("#todo-list");
       const status = document.querySelector("#todo-status");
+
+      const breakButton = document.querySelector("#break-app");
+      const breakStatus = document.querySelector("#break-status");
+
+      const app = document.querySelector("main");
+      const failure = document.querySelector("#failure");
+
+      function showFailure() {
+        app.hidden = true;
+        failure.hidden = false;
+      }
+
+      async function checkHealth() {
+        try {
+          const response = await fetch("/healthz", {
+            cache: "no-store",
+            signal: AbortSignal.timeout(3000),
+          });
+          if (!response.ok || (await response.json()).status !== "healthy") {
+            showFailure();
+          } else if (app.hidden && !breakButton.disabled) {
+            failure.hidden = true;
+            app.hidden = false;
+            breakStatus.textContent = "";
+            await loadTodos();
+          }
+        } catch {
+          showFailure();
+        } finally {
+          setTimeout(checkHealth, 3000);
+        }
+      }
+
+      breakButton.addEventListener("click", async () => {
+        breakButton.disabled = true;
+        breakStatus.textContent = "Lähetetään pyyntöä…";
+        try {
+          const response = await fetch("/break", { method: "POST" });
+          if ((await response.json()).status === "unhealthy") {
+            showFailure();
+          } else {
+            breakStatus.textContent = "Vikatilan aktivointi epäonnistui.";
+          }
+        } catch {
+          breakStatus.textContent = "Palvelimeen ei saatu yhteyttä.";
+        } finally {
+          breakButton.disabled = false;
+        }
+      });
 
       async function loadTodos() {
         try {
@@ -89,6 +169,7 @@
         }
       });
 
+      checkHealth();
       loadTodos().finally(() => {
         submit.disabled = false;
       });

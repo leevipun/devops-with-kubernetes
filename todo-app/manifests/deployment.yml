@@ -21,7 +21,13 @@ spec:
             claimName: todo-pv-claim
       containers:
         - name: todo-app
-          image: todo-app:2.6
+          image: todo-app:4.2.1
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 1414
+            initialDelaySeconds: 5
+            periodSeconds: 5
           resources:
             requests:
               cpu: "10m"
