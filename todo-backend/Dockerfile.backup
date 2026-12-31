@@ -1,0 +1,7 @@
+FROM gcr.io/google.com/cloudsdktool/google-cloud-cli:alpine
+
+RUN apk add --no-cache postgresql17-client
+
+WORKDIR /backup
+COPY backup.sh .
+CMD ["sh", "backup.sh"]

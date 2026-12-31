@@ -1,0 +1,37 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: todo-backup
+  namespace: project
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: todo-backup
+  namespace: project
+spec:
+  schedule: "0 0 * * *"
+  timeZone: "Europe/Helsinki"
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 180
+      template:
+        spec:
+          serviceAccountName: todo-backup
+          restartPolicy: Never
+          containers:
+            - name: todo-backup
+              image: todo-backup:latest
+              envFrom:
+                - configMapRef:
+                    name: todo-backend-config
+                - secretRef:
+                    name: backup-secret
+              env:
+                - name: PGPASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      name: todo-db
+                      key: password
