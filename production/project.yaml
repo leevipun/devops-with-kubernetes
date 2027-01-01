@@ -1,0 +1,449 @@
+apiVersion: v1
+data:
+  NATS_URL: nats://my-nats.nats.svc.cluster.local:4222
+kind: ConfigMap
+metadata:
+  name: broadcaster-config
+  namespace: production
+---
+apiVersion: v1
+data:
+  IMAGE_CACHE_DIR: /data
+  IMAGE_FILE: image.jpg
+  IMAGE_URL: https://picsum.photos/1200
+  MAX_AGE: "600000"
+  PORT: "1414"
+  TIMEOUT_TIME: "10000"
+kind: ConfigMap
+metadata:
+  name: todo-app-config
+  namespace: production
+---
+apiVersion: v1
+data:
+  MAX_BODY_BYTES: "8192"
+  MAX_TODO_LENGTH: "140"
+  NATS_URL: nats://my-nats.nats.svc.cluster.local:4222
+  PGDATABASE: todos
+  PGHOST: todo-db
+  PGUSER: postgres
+  PORT: "3000"
+kind: ConfigMap
+metadata:
+  name: todo-backend-config
+  namespace: production
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: todo-app-svc
+  namespace: production
+spec:
+  ports:
+  - port: 2345
+    protocol: TCP
+    targetPort: 1414
+  selector:
+    app: todo-app
+  type: NodePort
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: todo-backend-svc
+  namespace: production
+spec:
+  ports:
+  - port: 80
+    targetPort: 3000
+  selector:
+    app: todo-backend
+  type: NodePort
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: todo-db
+  namespace: production
+spec:
+  clusterIP: None
+  ports:
+  - name: postgres
+    port: 5432
+  selector:
+    app: todo-db
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: todo-backups
+  namespace: production
+spec:
+  accessModes:
+  - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: todo-pv-claim
+  namespace: production
+spec:
+  accessModes:
+  - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: broadcaster
+  namespace: production
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: broadcaster
+  template:
+    metadata:
+      labels:
+        app: broadcaster
+    spec:
+      containers:
+      - env:
+        - name: NATS_URL
+          valueFrom:
+            configMapKeyRef:
+              key: NATS_URL
+              name: broadcaster-config
+        - name: WEBHOOK_URL
+          valueFrom:
+            secretKeyRef:
+              key: WEBHOOK_URL
+              name: broadcaster-webhook
+              optional: true
+        - name: NATS_NAMESPACE
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.namespace
+        image: leepu194/broadcaster:f661404293107f6fdce4b6c5a048f801ed707115
+        imagePullPolicy: IfNotPresent
+        name: broadcaster
+        resources:
+          limits:
+            cpu: 100m
+            memory: 128Mi
+          requests:
+            cpu: 10m
+            memory: 32Mi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: todo-app
+  namespace: production
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: todo-app
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      labels:
+        app: todo-app
+    spec:
+      containers:
+      - env:
+        - name: PORT
+          valueFrom:
+            configMapKeyRef:
+              key: PORT
+              name: todo-app-config
+        - name: IMAGE_CACHE_DIR
+          valueFrom:
+            configMapKeyRef:
+              key: IMAGE_CACHE_DIR
+              name: todo-app-config
+        - name: MAX_AGE
+          valueFrom:
+            configMapKeyRef:
+              key: MAX_AGE
+              name: todo-app-config
+        - name: IMAGE_URL
+          valueFrom:
+            configMapKeyRef:
+              key: IMAGE_URL
+              name: todo-app-config
+        - name: IMAGE_FILE
+          valueFrom:
+            configMapKeyRef:
+              key: IMAGE_FILE
+              name: todo-app-config
+        - name: TIMEOUT_TIME
+          valueFrom:
+            configMapKeyRef:
+              key: TIMEOUT_TIME
+              name: todo-app-config
+        - name: MAX_TODO_LENGTH
+          valueFrom:
+            configMapKeyRef:
+              key: MAX_TODO_LENGTH
+              name: todo-backend-config
+        image: leepu194/todo-app:f661404293107f6fdce4b6c5a048f801ed707115
+        name: todo-app
+        readinessProbe:
+          httpGet:
+            path: /
+            port: 1414
+          initialDelaySeconds: 5
+          periodSeconds: 5
+        resources:
+          limits:
+            cpu: 100m
+            memory: 128Mi
+          requests:
+            cpu: 10m
+            memory: 64Mi
+        volumeMounts:
+        - mountPath: /data
+          name: pv-data
+      volumes:
+      - name: pv-data
+        persistentVolumeClaim:
+          claimName: todo-pv-claim
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: todo-backend
+  namespace: production
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: todo-backend
+  template:
+    metadata:
+      labels:
+        app: todo-backend
+    spec:
+      containers:
+      - env:
+        - name: PGPASSWORD
+          valueFrom:
+            secretKeyRef:
+              key: password
+              name: todo-db
+        - name: NATS_NAMESPACE
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.namespace
+        envFrom:
+        - configMapRef:
+            name: todo-backend-config
+        image: leepu194/todo-backend:f661404293107f6fdce4b6c5a048f801ed707115
+        livenessProbe:
+          httpGet:
+            path: /livez
+            port: 3000
+          initialDelaySeconds: 10
+          periodSeconds: 5
+        name: todo-backend
+        readinessProbe:
+          httpGet:
+            path: /healthz
+            port: 3000
+          initialDelaySeconds: 5
+          periodSeconds: 5
+        resources:
+          limits:
+            cpu: 100m
+            memory: 128Mi
+          requests:
+            cpu: 10m
+            memory: 64Mi
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: todo-db
+  namespace: production
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: todo-db
+  serviceName: todo-db
+  template:
+    metadata:
+      labels:
+        app: todo-db
+    spec:
+      containers:
+      - env:
+        - name: POSTGRES_DB
+          valueFrom:
+            configMapKeyRef:
+              key: PGDATABASE
+              name: todo-backend-config
+        - name: POSTGRES_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              key: password
+              name: todo-db
+        - name: PGDATA
+          value: /var/lib/postgresql/data/pgdata
+        image: postgres:17-alpine
+        name: postgres
+        ports:
+        - containerPort: 5432
+        resources:
+          limits:
+            cpu: 200m
+            memory: 256Mi
+          requests:
+            cpu: 20m
+            memory: 64Mi
+        volumeMounts:
+        - mountPath: /var/lib/postgresql/data
+          name: data
+  volumeClaimTemplates:
+  - metadata:
+      name: data
+    spec:
+      accessModes:
+      - ReadWriteOnce
+      resources:
+        requests:
+          storage: 1Gi
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: todo-backup
+  namespace: production
+spec:
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          containers:
+          - command:
+            - sh
+            - -ec
+            - |
+              umask 077
+              pg_dump -Fc -f /backups/todos.tmp
+              mv /backups/todos.tmp "/backups/todos-$(date +%u).dump"
+            env:
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef:
+                  key: password
+                  name: todo-db
+            envFrom:
+            - configMapRef:
+                name: todo-backend-config
+            image: postgres:17-alpine
+            name: todo-backup
+            resources:
+              limits:
+                cpu: 200m
+                memory: 256Mi
+              requests:
+                cpu: 10m
+                memory: 128Mi
+            volumeMounts:
+            - mountPath: /backups
+              name: backups
+          restartPolicy: Never
+          volumes:
+          - name: backups
+            persistentVolumeClaim:
+              claimName: todo-backups
+  schedule: 0 0 * * *
+  timeZone: Europe/Helsinki
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: wikipedia-todo
+  namespace: production
+spec:
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      activeDeadlineSeconds: 180
+      backoffLimit: 0
+      template:
+        spec:
+          containers:
+          - command:
+            - node
+            - cronjob.js
+            env:
+            - name: RANDOM_URL
+              value: https://en.wikipedia.org/wiki/Special:Random
+            - name: TODOS_URL
+              value: http://todo-backend-svc/todos
+            - name: MAX_TODO_LENGTH
+              valueFrom:
+                configMapKeyRef:
+                  key: MAX_TODO_LENGTH
+                  name: todo-backend-config
+            image: leepu194/todo-backend:f661404293107f6fdce4b6c5a048f801ed707115
+            name: wikipedia-todo
+            resources:
+              limits:
+                cpu: 100m
+                memory: 128Mi
+              requests:
+                cpu: 10m
+                memory: 64Mi
+          restartPolicy: Never
+  schedule: 0 * * * *
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: todo-app
+  namespace: production
+spec:
+  rules:
+  - host: production.localhost
+    http:
+      paths:
+      - backend:
+          service:
+            name: todo-backend-svc
+            port:
+              number: 80
+        path: /healthz
+        pathType: Exact
+      - backend:
+          service:
+            name: todo-backend-svc
+            port:
+              number: 80
+        path: /break
+        pathType: Prefix
+      - backend:
+          service:
+            name: todo-backend-svc
+            port:
+              number: 80
+        path: /todos
+        pathType: Prefix
+      - backend:
+          service:
+            name: todo-app-svc
+            port:
+              number: 2345
+        path: /
+        pathType: Prefix
