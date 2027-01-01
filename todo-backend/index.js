@@ -5,6 +5,8 @@ const { Pool } = require("pg");
 let isHealthy = true;
 let nc;
 
+const prefix = process.env.NATS_NAMESPACE ? process.env.NATS_NAMESPACE + "." : "";
+
 const port = Number(process.env.PORT);
 const maxTodoLength = Number(process.env.MAX_TODO_LENGTH);
 const maxBodyBytes = Number(process.env.MAX_BODY_BYTES);
@@ -91,7 +93,7 @@ async function handleRequest(req, res) {
       [input.done, todoId],
     );
     if (!rows.length) return sendJson(res, 404, { error: "Todo not found" });
-    nc.publish("todos.updated", JSON.stringify(rows[0]));
+    nc.publish(prefix + "todos.updated", JSON.stringify(rows[0]));
     return sendJson(res, 200, rows[0]);
   }
 
@@ -116,7 +118,7 @@ async function handleRequest(req, res) {
     [randomUUID(), text],
   );
   console.log(`INFO: Todo ${text} saved successfully`);
-  nc.publish("todos.created", JSON.stringify(rows[0]));
+  nc.publish(prefix + "todos.created", JSON.stringify(rows[0]));
   return sendJson(res, 201, rows[0]);
 }
 

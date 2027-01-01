@@ -4,32 +4,25 @@ on:
   push:
     branches:
       - main
-    paths:
-      - "todo-app/*.js"
-      - "todo-app/index.html"
-      - "todo-app/Dockerfile"
-      - "todo-backend/*.js"
-      - "todo-backend/package*.json"
-      - "todo-backend/Dockerfile"
-      - "broadcaster/*.js"
-      - "broadcaster/package*.json"
-      - "broadcaster/Dockerfile"
-      - ".github/workflows/project.yml"
+    tags:
+      - "**"
 
-# Both workflows push image tags to main.
+# Serialize writes to the shared GitOps branch.
 concurrency:
-  group: gitops-image-updates
+  group: project-gitops
   queue: max
 
 permissions:
   contents: write
 
 env:
+  TARGET: ${{ github.ref_type == 'tag' && 'production' || 'staging' }}
   USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
 
 jobs:
   build-publish:
     name: Build, Push, Release
+    if: github.event.deleted == false
     runs-on: ubuntu-24.04-arm
 
     steps:
@@ -62,15 +55,29 @@ jobs:
       - name: Set up Kustomize
         uses: imranismail/setup-kustomize@v3
 
-      - name: Use right images
+      - name: Render manifests from the triggering commit
         run: |
-          git pull --ff-only origin main
-          kustomize edit set image todo-app=$USERNAME/todo-app:$GITHUB_SHA
-          kustomize edit set image todo-backend=$USERNAME/todo-backend:$GITHUB_SHA
-          kustomize edit set image broadcaster=$USERNAME/broadcaster:$GITHUB_SHA
+          cd base/shared
+          kustomize edit set image \
+            "todo-app=$USERNAME/todo-app:$GITHUB_SHA" \
+            "todo-backend=$USERNAME/todo-backend:$GITHUB_SHA" \
+            "broadcaster=$USERNAME/broadcaster:$GITHUB_SHA"
+          cd ../..
+          kustomize build "overlays/$TARGET" > "$RUNNER_TEMP/project.yaml"
+          git restore base/shared/kustomization.yaml
 
-      - name: Commit kustomization to GitHub
-        uses: EndBug/add-and-commit@v10
-        with:
-          add: "kustomization.yaml"
-          message: New version released ${{ github.sha }}
+      - name: Publish the selected environment to Argo CD
+        run: |
+          if git show-ref --verify --quiet refs/remotes/origin/gitops; then
+            git switch --track origin/gitops
+          else
+            git switch --orphan gitops
+          fi
+          mkdir -p "$TARGET"
+          cp "$RUNNER_TEMP/project.yaml" "$TARGET/project.yaml"
+          git add "$TARGET/project.yaml"
+          git diff --cached --quiet && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Deploy $GITHUB_SHA to $TARGET"
+          git push origin HEAD:refs/heads/gitops

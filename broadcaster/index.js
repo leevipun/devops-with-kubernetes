@@ -1,6 +1,7 @@
 import { connect } from "@nats-io/transport-node";
 
-const { NATS_URL, WEBHOOK_URL } = process.env;
+const { NATS_URL, WEBHOOK_URL, NATS_NAMESPACE } = process.env;
+const prefix = NATS_NAMESPACE ? NATS_NAMESPACE + "." : "";
 
 async function start() {
   if (!NATS_URL) throw new Error("Missing NATS_URL");
@@ -9,15 +10,16 @@ async function start() {
   }
 
   const nc = await connect({ servers: NATS_URL });
-  const messages = nc.subscribe("todos.*", { queue: "broadcaster" });
+  const messages = nc.subscribe(prefix + "todos.*", { queue: "broadcaster" });
   await nc.flush();
-  console.log("Listening on todos.*", WEBHOOK_URL ? "(webhook enabled)" : "(log only)");
+  console.log("Listening on " + prefix + "todos.*", WEBHOOK_URL ? "(webhook enabled)" : "(log only)");
 
   process.once("SIGTERM", () => nc.drain());
   process.once("SIGINT", () => nc.drain());
 
   for await (const msg of messages) {
-    if (msg.subject !== "todos.created" && msg.subject !== "todos.updated") continue;
+    const event = msg.subject.slice(prefix.length);
+    if (event !== "todos.created" && event !== "todos.updated") continue;
 
     try {
       const { id, text, done } = msg.json();
@@ -30,7 +32,7 @@ async function start() {
       const response = await fetch(WEBHOOK_URL, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ event: msg.subject, id, text, done }),
+        body: JSON.stringify({ event, id, text, done }),
         signal: AbortSignal.timeout(5000),
         redirect: "error",
       });

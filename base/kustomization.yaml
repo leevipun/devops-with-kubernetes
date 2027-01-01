@@ -1,0 +1,25 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Reuse the manifests and image tags updated by GitHub Actions.
+resources:
+  - shared
+
+patches:
+  - target:
+      kind: PersistentVolumeClaim
+      name: todo-pv-claim
+    patch: |-
+      - op: remove
+        path: /spec/storageClassName
+  - target:
+      kind: Deployment
+      name: todo-backend|broadcaster
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value:
+          name: NATS_NAMESPACE
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.namespace

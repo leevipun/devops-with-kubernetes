@@ -1,0 +1,18 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - ../../todo-app/manifests
+  - ../../todo-backend/manifests
+  - ../../broadcaster/manifests
+
+images:
+- name: broadcaster
+  newName: leepu194/broadcaster
+  newTag: 5ae00b1c4475637ebf2999a32b7d34fb21f2992e
+- name: todo-app
+  newName: leepu194/todo-app
+  newTag: 5ae00b1c4475637ebf2999a32b7d34fb21f2992e
+- name: todo-backend
+  newName: leepu194/todo-backend
+  newTag: 5ae00b1c4475637ebf2999a32b7d34fb21f2992e
