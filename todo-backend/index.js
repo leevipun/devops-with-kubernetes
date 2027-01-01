@@ -3,6 +3,7 @@ const http = require("node:http");
 const { Pool } = require("pg");
 
 let isHealthy = true;
+let nc;
 
 const port = Number(process.env.PORT);
 const maxTodoLength = Number(process.env.MAX_TODO_LENGTH);
@@ -45,7 +46,9 @@ async function handleRequest(req, res) {
     return res.end("OK");
   }
   const path = req.url.split("?", 1)[0];
-  const todoId = path.match(/^\/todos\/([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})$/i)?.[1];
+  const todoId = path.match(
+    /^\/todos\/([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})$/i,
+  )?.[1];
   if (path !== "/todos" && !todoId) {
     return sendJson(res, 404, { error: "Not found" });
   }
@@ -88,6 +91,7 @@ async function handleRequest(req, res) {
       [input.done, todoId],
     );
     if (!rows.length) return sendJson(res, 404, { error: "Todo not found" });
+    nc.publish("todos.updated", JSON.stringify(rows[0]));
     return sendJson(res, 200, rows[0]);
   }
 
@@ -112,6 +116,7 @@ async function handleRequest(req, res) {
     [randomUUID(), text],
   );
   console.log(`INFO: Todo ${text} saved successfully`);
+  nc.publish("todos.created", JSON.stringify(rows[0]));
   return sendJson(res, 201, rows[0]);
 }
 
@@ -137,6 +142,14 @@ async function start() {
     setTimeout(start, 3000);
     return;
   }
+
+  const { connect } = await import("@nats-io/transport-node");
+
+  nc = await connect({
+    servers: process.env.NATS_URL,
+  });
+
+  console.log("Connected to NATS");
 
   server.listen(port, () => {
     console.log("Todo backend listening on port", server.address().port);

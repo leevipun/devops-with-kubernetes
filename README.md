@@ -52,6 +52,7 @@ University of Helsinki – DevOps with Kubernetes 2026
 - [4.3](https://github.com/leevipun/devops-with-kubernetes/tree/4.3/)
 - [4.4](https://github.com/leevipun/devops-with-kubernetes/tree/4.4/)
 - [4.5](https://github.com/leevipun/devops-with-kubernetes/tree/4.5/)
+- [4.6](https://github.com/leevipun/devops-with-kubernetes/tree/4.6/)
 
 ## Exercise: 3.12. The project, step 20
 
@@ -66,6 +67,12 @@ sum(kube_pod_info{namespace="monitoring", created_by_kind="StatefulSet"})
 ```
 
 ![Prometheus query showing three StatefulSet pods in the monitoring namespace](4.3-prometheus-statefulset-pods.png)
+
+## Exercise: 4.6. The project, step 23
+
+I used a broadcaster to forward todo creation and update events from NATS to Webhook.site as JSON.
+
+![Webhook.site showing a todos.created event from the broadcaster](4.6-broadcaster-webhook.png)
 
 ## AI Usage:
 

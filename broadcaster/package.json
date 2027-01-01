@@ -1,0 +1,11 @@
+{
+  "name": "broadcaster",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node index.js"
+  },
+  "dependencies": {
+    "@nats-io/transport-node": "3.5.0"
+  }
+}

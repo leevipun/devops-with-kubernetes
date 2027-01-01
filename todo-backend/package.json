@@ -2,6 +2,7 @@
   "name": "todo-backend",
   "private": true,
   "dependencies": {
+    "@nats-io/transport-node": "^3.5.0",
     "pg": "8.23.1"
   }
 }
