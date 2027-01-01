@@ -3,18 +3,28 @@ kind: Kustomization
 
 namespace: project
 
+
+
 resources:
-  - todo-app/manifests/configmap.yml
-  - todo-app/manifests/persistentvolumeclaim.yml
-  - todo-app/manifests/deployment.yml
-  - todo-app/manifests/service.yaml
-  - todo-app/manifests/ingress.yml
-
-  - todo-backend/manifests/configmap.yml
-  - todo-backend/manifests/postgres.yaml
-  - todo-backend/manifests/deployment.yml
-  - todo-backend/manifests/service.yml
-  - todo-backend/manifests/cronjob.yml
-
-  - broadcaster/manifests/configmap.yml
-  - broadcaster/manifests/deployment.yml
+- todo-app/manifests/configmap.yml
+- todo-app/manifests/persistentvolumeclaim.yml
+- todo-app/manifests/deployment.yml
+- todo-app/manifests/service.yaml
+- todo-app/manifests/ingress.yml
+- todo-backend/manifests/configmap.yml
+- todo-backend/manifests/postgres.yaml
+- todo-backend/manifests/deployment.yml
+- todo-backend/manifests/service.yml
+- todo-backend/manifests/cronjob.yml
+- broadcaster/manifests/configmap.yml
+- broadcaster/manifests/deployment.yml
+images:
+- name: broadcaster
+  newName: leepu194/broadcaster
+  newTag: 5ae00b1c4475637ebf2999a32b7d34fb21f2992e
+- name: todo-app
+  newName: leepu194/todo-app
+  newTag: 5ae00b1c4475637ebf2999a32b7d34fb21f2992e
+- name: todo-backend
+  newName: leepu194/todo-backend
+  newTag: 5ae00b1c4475637ebf2999a32b7d34fb21f2992e
