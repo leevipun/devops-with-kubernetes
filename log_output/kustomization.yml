@@ -4,6 +4,13 @@ kind: Kustomization
 namespace: exercises
 
 resources:
-  - manifests/configmap.yml
-  - manifests/deployment.yml
-  - manifests/service.yaml
+- manifests/configmap.yml
+- manifests/deployment.yml
+- manifests/service.yaml
+images:
+- name: log-output-reader
+  newName: leepu194/log-output-reader
+  newTag: b3f943def481e98d2fe8bfbb5c4be2d374990a99
+- name: log-output-writer
+  newName: leepu194/log-output-writer
+  newTag: b3f943def481e98d2fe8bfbb5c4be2d374990a99
