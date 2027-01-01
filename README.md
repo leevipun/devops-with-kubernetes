@@ -77,4 +77,4 @@ I used a broadcaster to forward todo creation and update events from NATS to Web
 
 ## AI Usage:
 
-Codex (models: Astra-6.3 and Sol-6.2) have been used to check out the errors and helped me to verify that my code is right and meets the criteria set by the exercise. Used to help write the readme.md files.
+Codex (models: Astra-6.3 and Sol-6.2) have been used to check out the errors and helped me to verify that my code is right and meets the criteria set by the exercise. Used to help write the readme.md files. Used to add some CSS to index.html and helped to formulate the CLI commands when I was stuck :D

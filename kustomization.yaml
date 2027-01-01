@@ -15,7 +15,6 @@ resources:
   - todo-backend/manifests/deployment.yml
   - todo-backend/manifests/service.yml
   - todo-backend/manifests/cronjob.yml
-  - todo-backend/manifests/backup-cronjob.yml
 
   - broadcaster/manifests/configmap.yml
   - broadcaster/manifests/deployment.yml
