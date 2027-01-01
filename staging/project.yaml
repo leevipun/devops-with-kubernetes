@@ -111,7 +111,7 @@ spec:
           valueFrom:
             fieldRef:
               fieldPath: metadata.namespace
-        image: leepu194/broadcaster:f661404293107f6fdce4b6c5a048f801ed707115
+        image: leepu194/broadcaster:d388424aec26f5ee18c57854c381ded1b9aa6a94
         imagePullPolicy: IfNotPresent
         name: broadcaster
         resources:
@@ -176,7 +176,7 @@ spec:
             configMapKeyRef:
               key: MAX_TODO_LENGTH
               name: todo-backend-config
-        image: leepu194/todo-app:f661404293107f6fdce4b6c5a048f801ed707115
+        image: leepu194/todo-app:d388424aec26f5ee18c57854c381ded1b9aa6a94
         name: todo-app
         readinessProbe:
           httpGet:
@@ -228,7 +228,7 @@ spec:
         envFrom:
         - configMapRef:
             name: todo-backend-config
-        image: leepu194/todo-backend:f661404293107f6fdce4b6c5a048f801ed707115
+        image: leepu194/todo-backend:d388424aec26f5ee18c57854c381ded1b9aa6a94
         livenessProbe:
           httpGet:
             path: /livez
@@ -331,7 +331,7 @@ spec:
                 configMapKeyRef:
                   key: MAX_TODO_LENGTH
                   name: todo-backend-config
-            image: leepu194/todo-backend:f661404293107f6fdce4b6c5a048f801ed707115
+            image: leepu194/todo-backend:d388424aec26f5ee18c57854c381ded1b9aa6a94
             name: wikipedia-todo
             resources:
               limits:
