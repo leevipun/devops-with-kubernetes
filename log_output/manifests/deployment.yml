@@ -26,14 +26,14 @@ spec:
       containers:
         - name: writer
           image: log-output-writer:4.1
-          imagePullPolicy: Never
+          imagePullPolicy: IfNotPresent
           volumeMounts:
             - name: logs
               mountPath: /logs
 
         - name: reader
           image: log-output-reader:4.1
-          imagePullPolicy: Never
+          imagePullPolicy: IfNotPresent
           readinessProbe:
             initialDelaySeconds: 20
             periodSeconds: 5
