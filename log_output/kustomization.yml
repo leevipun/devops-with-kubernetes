@@ -10,7 +10,7 @@ resources:
 images:
 - name: log-output-reader
   newName: leepu194/log-output-reader
-  newTag: d655f133ed7ac486546de9fbb2e3f1f6813b65bf
+  newTag: 5ae00b1c4475637ebf2999a32b7d34fb21f2992e
 - name: log-output-writer
   newName: leepu194/log-output-writer
-  newTag: d655f133ed7ac486546de9fbb2e3f1f6813b65bf
+  newTag: 5ae00b1c4475637ebf2999a32b7d34fb21f2992e
